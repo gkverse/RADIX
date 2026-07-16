@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express'
+import { Router, Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
 import { z } from 'zod'
 
@@ -36,6 +36,7 @@ export function verifyJWT(req: Request, res: Response, next: any) {
 router.post('/register', (req: Request, res: Response) => {
   try {
     const { name, email, password } = registerSchema.parse(req.body)
+    console.log(`[auth] POST /register - ${email}`)
 
     if (mockUsers[email]) {
       return res.status(409).json({ error: 'Email already registered' })
@@ -46,11 +47,14 @@ router.post('/register', (req: Request, res: Response) => {
 
     const token = jwt.sign({ userId }, process.env.JWT_SECRET!, { expiresIn: '7d' })
 
+    console.log(`[auth] User registered: ${email} (${userId})`)
+
     return res.status(201).json({
       token,
       user: { id: userId, name, email },
     })
   } catch (err: any) {
+    console.error('[auth] Register error:', err.message)
     res.status(400).json({ error: err.message || 'Registration failed' })
   }
 })
@@ -59,27 +63,31 @@ router.post('/register', (req: Request, res: Response) => {
 router.post('/login', (req: Request, res: Response) => {
   try {
     const { email, password } = loginSchema.parse(req.body)
+    console.log(`[auth] POST /login - ${email}`)
 
     const user = mockUsers[email]
     if (!user || user.password !== password) {
+      console.warn(`[auth] Login failed: ${email} - invalid credentials`)
       return res.status(401).json({ error: 'Invalid credentials' })
     }
 
     const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, { expiresIn: '7d' })
+
+    console.log(`[auth] User logged in: ${email}`)
 
     return res.json({
       token,
       user: { id: user.id, name: user.name, email: user.email },
     })
   } catch (err: any) {
+    console.error('[auth] Login error:', err.message)
     res.status(400).json({ error: err.message || 'Login failed' })
   }
 })
 
 // GET /api/auth/me
 router.get('/me', verifyJWT, (req: Request, res: Response) => {
-  // In real app, would look up user from DB
-  // For now, just return the userId
+  console.log(`[auth] GET /me - ${req.userId}`)
   return res.json({ id: req.userId, email: 'user@example.com' })
 })
 

@@ -7,7 +7,6 @@ const router = Router()
 // Mock storage
 const mockMetrics: any[] = []
 const mockLogs: any[] = []
-const mockApiKeys: Record<string, string> = {} // Will be populated from projects.ts
 
 // Validation schemas
 const metricSchema = z.object({
@@ -32,11 +31,6 @@ function validateApiKey(req: Request, res: Response, next: NextFunction) {
     return res.status(401).json({ error: 'Missing X-API-Key header' })
   }
 
-  // Hash the key to look up project
-  const hash = crypto.createHash('sha256').update(apiKey).digest('hex')
-  
-  // For mock, we'll just accept any key and use it as projectId
-  // In production, this would look up in the DB
   req.projectId = `proj_mock_${apiKey.substring(0, 20)}`
   next()
 }
@@ -45,6 +39,7 @@ function validateApiKey(req: Request, res: Response, next: NextFunction) {
 router.post('/metric', validateApiKey, (req: Request, res: Response) => {
   try {
     const data = metricSchema.parse(req.body)
+    console.log(`[events] POST /metric - ${data.serviceName}: cpu=${data.cpu}%, errorRate=${data.errorRate}%, responseTime=${data.responseTime}ms`)
 
     const metric = {
       id: `metric_${Date.now()}`,
@@ -59,10 +54,9 @@ router.post('/metric', validateApiKey, (req: Request, res: Response) => {
 
     mockMetrics.push(metric)
 
-    console.log(`[metrics] Received: ${data.serviceName} - cpu: ${data.cpu}%, error: ${data.errorRate}%`)
-
     return res.status(202).json({ queued: true, id: metric.id })
   } catch (err: any) {
+    console.error('[events] Metric error:', err.message)
     res.status(400).json({ error: err.message || 'Invalid metric data' })
   }
 })
@@ -71,6 +65,7 @@ router.post('/metric', validateApiKey, (req: Request, res: Response) => {
 router.post('/log', validateApiKey, (req: Request, res: Response) => {
   try {
     const data = logSchema.parse(req.body)
+    console.log(`[events] POST /log - [${data.level}] ${data.message}`)
 
     const log = {
       id: `log_${Date.now()}`,
@@ -82,21 +77,22 @@ router.post('/log', validateApiKey, (req: Request, res: Response) => {
 
     mockLogs.push(log)
 
-    console.log(`[logs] [${data.level}] ${data.message}`)
-
     return res.status(202).json({ queued: true, id: log.id })
   } catch (err: any) {
+    console.error('[events] Log error:', err.message)
     res.status(400).json({ error: err.message || 'Invalid log data' })
   }
 })
 
 // GET /api/events/metrics (for debugging)
 router.get('/metrics', (req: Request, res: Response) => {
+  console.log(`[events] GET /metrics - returning ${mockMetrics.length} metrics`)
   return res.json({ count: mockMetrics.length, recent: mockMetrics.slice(-10) })
 })
 
 // GET /api/events/logs (for debugging)
 router.get('/logs', (req: Request, res: Response) => {
+  console.log(`[events] GET /logs - returning ${mockLogs.length} logs`)
   return res.json({ count: mockLogs.length, recent: mockLogs.slice(-10) })
 })
 

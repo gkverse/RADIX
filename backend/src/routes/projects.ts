@@ -7,7 +7,7 @@ const router = Router()
 
 // Mock storage for projects and API keys
 const mockProjects: Record<string, any> = {}
-const mockApiKeys: Record<string, string> = {} // apiKeyHash -> projectId
+const mockApiKeys: Record<string, string> = {}
 
 const projectSchema = z.object({
   name: z.string().min(2),
@@ -29,6 +29,7 @@ function hashApiKey(key: string): string {
 router.post('/', verifyJWT, (req: Request, res: Response) => {
   try {
     const { name, repoName } = projectSchema.parse(req.body)
+    console.log(`[projects] POST / - creating project: ${name} (${repoName || 'no repo'})`)
 
     const projectId = `proj_${Date.now()}`
     const rawApiKey = generateApiKey(projectId)
@@ -47,6 +48,8 @@ router.post('/', verifyJWT, (req: Request, res: Response) => {
     // Store API key mapping
     mockApiKeys[apiKeyHash] = projectId
 
+    console.log(`[projects] Project created: ${projectId} by ${req.userId}`)
+
     return res.status(201).json({
       project: {
         id: projectId,
@@ -58,14 +61,20 @@ router.post('/', verifyJWT, (req: Request, res: Response) => {
       message: '⚠️ Save your API key now — you cannot retrieve it again',
     })
   } catch (err: any) {
+    console.error('[projects] Create error:', err.message)
     res.status(400).json({ error: err.message || 'Project creation failed' })
   }
 })
 
 // GET /api/projects/:id - Get project details
 router.get('/:id', verifyJWT, (req: Request, res: Response) => {
+  console.log(`[projects] GET /:id - ${req.params.id}`)
+  
   const project = mockProjects[req.params.id]
-  if (!project) return res.status(404).json({ error: 'Project not found' })
+  if (!project) {
+    console.warn(`[projects] Project not found: ${req.params.id}`)
+    return res.status(404).json({ error: 'Project not found' })
+  }
 
   const { apiKeyHash, ...safeProject } = project
   return res.json(safeProject)
@@ -73,9 +82,13 @@ router.get('/:id', verifyJWT, (req: Request, res: Response) => {
 
 // GET /api/projects - List user's projects
 router.get('/', verifyJWT, (req: Request, res: Response) => {
+  console.log(`[projects] GET / - listing projects for ${req.userId}`)
+  
   const userProjects = Object.values(mockProjects).filter(
     (p: any) => p.ownerId === req.userId
   )
+  
+  console.log(`[projects] Found ${userProjects.length} projects`)
   return res.json(userProjects)
 })
 
