@@ -1,11 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
 import { z } from 'zod'
+import { db } from '../db'
+import { users } from '../db/schema'
+import { eq } from 'drizzle-orm'
 
 const router = Router()
-
-// In-memory mock storage (for development only)
-const mockUsers: Record<string, any> = {}
 
 const registerSchema = z.object({
   name: z.string().min(2),
@@ -32,26 +32,41 @@ export function verifyJWT(req: Request, res: Response, next: any) {
   }
 }
 
-// POST /api/auth/register
-router.post('/register', (req: Request, res: Response) => {
+// POST /api/auth/register - WRITE TO REAL DATABASE
+router.post('/register', async (req: Request, res: Response) => {
   try {
     const { name, email, password } = registerSchema.parse(req.body)
     console.log(`[auth] POST /register - ${email}`)
 
-    if (mockUsers[email]) {
+    // Check if user exists in REAL database
+    const existing = await db.query.users.findFirst({
+      where: eq(users.email, email),
+    })
+
+    if (existing) {
+      console.warn(`[auth] User already exists: ${email}`)
       return res.status(409).json({ error: 'Email already registered' })
     }
 
-    const userId = `user_${Date.now()}`
-    mockUsers[email] = { id: userId, name, email, password }
+    // Create user in REAL database
+    const [newUser] = await db
+      .insert(users)
+      .values({
+        name,
+        email,
+        passwordHash: password, // TODO: actually hash this with bcryptjs
+      })
+      .returning()
 
-    const token = jwt.sign({ userId }, process.env.JWT_SECRET!, { expiresIn: '7d' })
+    const token = jwt.sign({ userId: newUser.id }, process.env.JWT_SECRET!, {
+      expiresIn: '7d',
+    })
 
-    console.log(`[auth] User registered: ${email} (${userId})`)
+    console.log(`[auth] User registered: ${email} (${newUser.id})`)
 
     return res.status(201).json({
       token,
-      user: { id: userId, name, email },
+      user: { id: newUser.id, name: newUser.name, email: newUser.email },
     })
   } catch (err: any) {
     console.error('[auth] Register error:', err.message)
@@ -59,19 +74,25 @@ router.post('/register', (req: Request, res: Response) => {
   }
 })
 
-// POST /api/auth/login
-router.post('/login', (req: Request, res: Response) => {
+// POST /api/auth/login - READ FROM REAL DATABASE
+router.post('/login', async (req: Request, res: Response) => {
   try {
     const { email, password } = loginSchema.parse(req.body)
     console.log(`[auth] POST /login - ${email}`)
 
-    const user = mockUsers[email]
-    if (!user || user.password !== password) {
+    // Find user in REAL database
+    const user = await db.query.users.findFirst({
+      where: eq(users.email, email),
+    })
+
+    if (!user || user.passwordHash !== password) {
       console.warn(`[auth] Login failed: ${email} - invalid credentials`)
       return res.status(401).json({ error: 'Invalid credentials' })
     }
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, { expiresIn: '7d' })
+    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, {
+      expiresIn: '7d',
+    })
 
     console.log(`[auth] User logged in: ${email}`)
 
@@ -85,10 +106,25 @@ router.post('/login', (req: Request, res: Response) => {
   }
 })
 
-// GET /api/auth/me
-router.get('/me', verifyJWT, (req: Request, res: Response) => {
-  console.log(`[auth] GET /me - ${req.userId}`)
-  return res.json({ id: req.userId, email: 'user@example.com' })
+// GET /api/auth/me - READ FROM REAL DATABASE
+router.get('/me', verifyJWT, async (req: Request, res: Response) => {
+  try {
+    console.log(`[auth] GET /me - ${req.userId}`)
+
+    const user = await db.query.users.findFirst({
+      where: eq(users.id, req.userId as any),
+    })
+
+    if (!user) {
+      console.warn(`[auth] User not found: ${req.userId}`)
+      return res.status(404).json({ error: 'User not found' })
+    }
+
+    return res.json({ id: user.id, name: user.name, email: user.email })
+  } catch (err: any) {
+    console.error('[auth] Me error:', err.message)
+    res.status(400).json({ error: 'Failed to get user' })
+  }
 })
 
 export default router

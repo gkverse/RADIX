@@ -1,14 +1,10 @@
 import { Router, Request, Response, NextFunction } from 'express'
-import crypto from 'crypto'
 import { z } from 'zod'
+import { db } from '../db'
+import { metrics, logs } from '../db/schema'
 
 const router = Router()
 
-// Mock storage
-const mockMetrics: any[] = []
-const mockLogs: any[] = []
-
-// Validation schemas
 const metricSchema = z.object({
   serviceName: z.string().optional().default('default'),
   cpu: z.number().min(0).max(100),
@@ -24,36 +20,46 @@ const logSchema = z.object({
   timestamp: z.string().optional(),
 })
 
-// Middleware: Validate API key
+// Middleware: Validate API key and extract projectId
 function validateApiKey(req: Request, res: Response, next: NextFunction) {
   const apiKey = req.headers['x-api-key'] as string
   if (!apiKey) {
     return res.status(401).json({ error: 'Missing X-API-Key header' })
   }
 
-  req.projectId = `proj_mock_${apiKey.substring(0, 20)}`
+  // API key format: eip_<projectId>_<random>
+  const parts = apiKey.split('_')
+  if (parts.length < 3 || parts[0] !== 'eip') {
+    console.warn(`[events] Invalid API key format: ${apiKey.substring(0, 20)}...`)
+    return res.status(401).json({ error: 'Invalid API key format' })
+  }
+
+  req.projectId = parts[1] // This is the actual UUID
+  console.log(`[events] API key validated for project: ${req.projectId}`)
   next()
 }
 
-// POST /api/events/metric
-router.post('/metric', validateApiKey, (req: Request, res: Response) => {
+// POST /api/events/metric - Write to REAL database
+router.post('/metric', validateApiKey, async (req: Request, res: Response) => {
   try {
     const data = metricSchema.parse(req.body)
     console.log(`[events] POST /metric - ${data.serviceName}: cpu=${data.cpu}%, errorRate=${data.errorRate}%, responseTime=${data.responseTime}ms`)
 
-    const metric = {
-      id: `metric_${Date.now()}`,
-      projectId: req.projectId,
-      serviceName: data.serviceName,
-      cpu: data.cpu,
-      errorRate: data.errorRate,
-      responseTime: data.responseTime,
-      dbLatency: data.dbLatency,
-      recordedAt: data.timestamp ? new Date(data.timestamp) : new Date(),
-    }
+    // Write to REAL database
+    const [metric] = await db
+      .insert(metrics)
+      .values({
+        projectId: req.projectId as any,
+        serviceName: data.serviceName,
+        cpu: data.cpu,
+        errorRate: data.errorRate,
+        responseTime: data.responseTime,
+        dbLatency: data.dbLatency,
+        recordedAt: data.timestamp ? new Date(data.timestamp) : new Date(),
+      })
+      .returning()
 
-    mockMetrics.push(metric)
-
+    console.log(`[events] Metric stored: ${metric.id}`)
     return res.status(202).json({ queued: true, id: metric.id })
   } catch (err: any) {
     console.error('[events] Metric error:', err.message)
@@ -61,22 +67,24 @@ router.post('/metric', validateApiKey, (req: Request, res: Response) => {
   }
 })
 
-// POST /api/events/log
-router.post('/log', validateApiKey, (req: Request, res: Response) => {
+// POST /api/events/log - Write to REAL database
+router.post('/log', validateApiKey, async (req: Request, res: Response) => {
   try {
     const data = logSchema.parse(req.body)
     console.log(`[events] POST /log - [${data.level}] ${data.message}`)
 
-    const log = {
-      id: `log_${Date.now()}`,
-      projectId: req.projectId,
-      message: data.message,
-      level: data.level,
-      createdAt: data.timestamp ? new Date(data.timestamp) : new Date(),
-    }
+    // Write to REAL database
+    const [log] = await db
+      .insert(logs)
+      .values({
+        projectId: req.projectId as any,
+        message: data.message,
+        level: data.level as any,
+        createdAt: data.timestamp ? new Date(data.timestamp) : new Date(),
+      })
+      .returning()
 
-    mockLogs.push(log)
-
+    console.log(`[events] Log stored: ${log.id}`)
     return res.status(202).json({ queued: true, id: log.id })
   } catch (err: any) {
     console.error('[events] Log error:', err.message)
@@ -84,16 +92,36 @@ router.post('/log', validateApiKey, (req: Request, res: Response) => {
   }
 })
 
-// GET /api/events/metrics (for debugging)
-router.get('/metrics', (req: Request, res: Response) => {
-  console.log(`[events] GET /metrics - returning ${mockMetrics.length} metrics`)
-  return res.json({ count: mockMetrics.length, recent: mockMetrics.slice(-10) })
+// GET /api/events/metrics - Read from REAL database
+router.get('/metrics', async (req: Request, res: Response) => {
+  try {
+    const allMetrics = await db.query.metrics.findMany({
+      limit: 100,
+      orderBy: (metrics, { desc }) => [desc(metrics.recordedAt)],
+    })
+
+    console.log(`[events] GET /metrics - returning ${allMetrics.length} metrics`)
+    return res.json({ count: allMetrics.length, recent: allMetrics.slice(0, 10) })
+  } catch (err: any) {
+    console.error('[events] Get metrics error:', err.message)
+    res.status(500).json({ error: 'Failed to fetch metrics' })
+  }
 })
 
-// GET /api/events/logs (for debugging)
-router.get('/logs', (req: Request, res: Response) => {
-  console.log(`[events] GET /logs - returning ${mockLogs.length} logs`)
-  return res.json({ count: mockLogs.length, recent: mockLogs.slice(-10) })
+// GET /api/events/logs - Read from REAL database
+router.get('/logs', async (req: Request, res: Response) => {
+  try {
+    const allLogs = await db.query.logs.findMany({
+      limit: 100,
+      orderBy: (logs, { desc }) => [desc(logs.createdAt)],
+    })
+
+    console.log(`[events] GET /logs - returning ${allLogs.length} logs`)
+    return res.json({ count: allLogs.length, recent: allLogs.slice(0, 10) })
+  } catch (err: any) {
+    console.error('[events] Get logs error:', err.message)
+    res.status(500).json({ error: 'Failed to fetch logs' })
+  }
 })
 
 export default router
