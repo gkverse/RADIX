@@ -4,12 +4,15 @@ import cors from 'cors'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import * as schema from './db/schema'
+import cron from 'node-cron'
 
 import authRoutes from './routes/auth'
 import projectRoutes from './routes/projects'
 import eventsRoutes from './routes/events'
 import webhookRoutes from './routes/webhooks'
+import incidentsRoutes from './routes/incidents'
 import { loginLimiter, registerLimiter, eventsLimiter } from './middleware/rateLimits'
+import { detectIncidents } from './services/correlationService'
 
 const app = express()
 
@@ -31,6 +34,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/projects', projectRoutes)
 app.use('/api/events', eventsRoutes)
 app.use('/api/webhooks', webhookRoutes)
+app.use('/api/incidents', incidentsRoutes)
 
 // Health endpoint
 app.get('/health', async (req, res) => {
@@ -53,6 +57,12 @@ const PORT = process.env.PORT || 3001
 app.listen(PORT, () => {
   console.log(`✅ Backend running on http://localhost:${PORT}`)
   console.log(`📊 Health check: curl http://localhost:${PORT}/health`)
+  
+  // Start correlation cron job (every 5 seconds)
+  cron.schedule('*/5 * * * * *', () => {
+    detectIncidents()
+  })
+  console.log('🔍 Correlation engine started (runs every 5 seconds)')
 })
 
 export default app
