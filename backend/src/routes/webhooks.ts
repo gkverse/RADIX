@@ -1,58 +1,75 @@
 import { Router, Request, Response } from 'express'
+import { db } from '../db'
+import { deployments } from '../db/schema'
+import { eq } from 'drizzle-orm'
 
 const router = Router()
 
-// Mock storage
-const mockDeployments: any[] = []
+router.post('/github', async (req: Request, res: Response) => {
+  try {
+    const event = req.headers['x-github-event'] as string
+    const payload = req.body
 
-// POST /api/webhooks/github
-router.post('/github', (req: Request, res: Response) => {
-  // Return 200 immediately (GitHub expects fast response)
-  res.status(200).json({ received: true })
+    if (event !== 'push') {
+      return res.json({ ignored: true })
+    }
 
-  // Process webhook (async, after response)
-  const event = req.headers['x-github-event'] as string
-  if (event !== 'push') {
-    console.log(`[webhook] Ignoring non-push event: ${event}`)
-    return
+    console.log(`[webhooks] GitHub push received: ${payload.repository.full_name}`)
+
+    const commitSha = payload.head_commit?.id
+    const commitMessage = payload.head_commit?.message
+    const pusher = payload.pusher?.name || 'unknown'
+    const filesChanged: any = [
+      ...(payload.head_commit?.added || []),
+      ...(payload.head_commit?.modified || []),
+    ]
+
+    // TODO: Extract projectId from repo name
+    const projectId = 'hardcoded_for_now'
+
+    // Check if deployment already exists (DUPLICATE PREVENTION)
+    const existing = await db.query.deployments.findFirst({
+      where: (deployments, { eq }) => eq(deployments.commitSha, commitSha),
+    })
+
+    if (existing) {
+      console.log(`[webhooks] Duplicate deployment detected: ${commitSha}`)
+      return res.json({ received: true, duplicate: true, deploymentId: existing.id })
+    }
+
+    // Store deployment
+    const [deployment] = await db
+      .insert(deployments)
+      .values({
+        projectId: projectId as any,
+        commitId: commitSha,
+        commitSha,
+        deployedBy: pusher,
+        filesChanged,
+        timestamp: new Date(payload.head_commit?.timestamp || Date.now()),
+      })
+      .returning()
+
+    console.log(`[webhooks] Deployment stored: ${deployment.id}`)
+    return res.json({ received: true, deploymentId: deployment.id })
+  } catch (err: any) {
+    console.error('[webhooks] GitHub error:', err.message)
+    res.status(500).json({ error: 'Failed to process webhook' })
   }
-
-  const payload = req.body
-  const repoName = payload.repository?.full_name
-  const commit = payload.head_commit
-
-  if (!commit || !repoName) {
-    console.warn('[webhook] Missing commit or repo name')
-    return
-  }
-
-  // Store deployment
-  const deployment = {
-    id: `deploy_${Date.now()}`,
-    projectId: `proj_mock_${repoName}`,
-    commitId: commit.id,
-    commitSha: commit.id,
-    deployedBy: payload.pusher?.name || 'unknown',
-    filesChanged: [
-      ...(commit.added || []),
-      ...(commit.modified || []),
-      ...(commit.removed || []),
-    ],
-    timestamp: new Date(commit.timestamp),
-  }
-
-  mockDeployments.push(deployment)
-
-  console.log(`[webhook] Deployment received:`)
-  console.log(`  Repo: ${repoName}`)
-  console.log(`  Commit: ${commit.id.substring(0, 7)}`)
-  console.log(`  By: ${payload.pusher?.name || 'unknown'}`)
-  console.log(`  Files changed: ${deployment.filesChanged.length}`)
 })
 
-// GET /api/webhooks/deployments (for debugging)
-router.get('/deployments', (req: Request, res: Response) => {
-  return res.json({ count: mockDeployments.length, recent: mockDeployments.slice(-10) })
+router.get('/deployments', async (req: Request, res: Response) => {
+  try {
+    const allDeployments = await db.query.deployments.findMany({
+      limit: 50,
+      orderBy: (deployments) => [deployments.timestamp],
+    })
+
+    return res.json(allDeployments)
+  } catch (err: any) {
+    console.error('[webhooks] Get deployments error:', err.message)
+    res.status(500).json({ error: 'Failed to fetch deployments' })
+  }
 })
 
 export default router

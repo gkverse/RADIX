@@ -1,11 +1,5 @@
 import { Request, Response, NextFunction } from 'express'
 
-/**
- * Global error handling middleware
- * Catches all unhandled errors and returns proper 5XX responses
- *
- * Must be the LAST middleware registered in Express app
- */
 export function errorHandler(err: any, req: Request, res: Response, next: NextFunction) {
   console.error('[error]', {
     message: err.message,
@@ -14,12 +8,27 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
     method: req.method,
   })
 
-  // Don't expose internal details to client
-  const statusCode = err.statusCode || 500
-  const message = statusCode === 500 ? 'Internal server error' : err.message
+  // Validation errors
+  if (err.name === 'ZodError') {
+    return res.status(400).json({ error: 'Validation failed', details: err.errors })
+  }
 
-  return res.status(statusCode).json({
-    error: message,
-    timestamp: new Date().toISOString(),
+  // Database errors
+  if (err.message?.includes('UNIQUE violation')) {
+    return res.status(409).json({ error: 'Resource already exists' })
+  }
+
+  if (err.message?.includes('foreign key')) {
+    return res.status(400).json({ error: 'Invalid reference' })
+  }
+
+  // Authentication errors
+  if (err.message === 'Invalid token') {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  // Default error
+  res.status(err.status || 500).json({
+    error: process.env.NODE_ENV === 'development' ? err.message : 'Internal server error',
   })
 }
