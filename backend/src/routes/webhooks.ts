@@ -2,29 +2,53 @@ import { Router, Request, Response } from 'express'
 import { db } from '../db'
 import { deployments } from '../db/schema'
 import { eq } from 'drizzle-orm'
+import crypto from 'crypto'
 
 const router = Router()
+
+// Verify GitHub webhook signature
+function verifyGitHubSignature(payload: string, signature: string): boolean {
+  const secret = process.env.GITHUB_WEBHOOK_SECRET || 'dev-secret'
+  const hash = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('hex')
+  
+  const expectedSignature = `sha256=${hash}`
+  return crypto.timingSafeEqual(
+    Buffer.from(signature),
+    Buffer.from(expectedSignature)
+  )
+}
 
 router.post('/github', async (req: Request, res: Response) => {
   try {
     const event = req.headers['x-github-event'] as string
-    const payload = req.body
+    const signature = req.headers['x-hub-signature-256'] as string
+    const payload = JSON.stringify(req.body)
+
+    // Verify signature (skip in dev if no secret)
+    if (process.env.GITHUB_WEBHOOK_SECRET && process.env.GITHUB_WEBHOOK_SECRET !== 'dev-secret') {
+      if (!signature || !verifyGitHubSignature(payload, signature)) {
+        console.warn('[webhooks] Invalid GitHub signature')
+        return res.status(401).json({ error: 'Invalid signature' })
+      }
+      console.log('[webhooks] GitHub signature verified ✅')
+    }
 
     if (event !== 'push') {
       return res.json({ ignored: true })
     }
 
-    console.log(`[webhooks] GitHub push received: ${payload.repository.full_name}`)
+    console.log(`[webhooks] GitHub push received: ${req.body.repository.full_name}`)
 
-    const commitSha = payload.head_commit?.id
-    const commitMessage = payload.head_commit?.message
-    const pusher = payload.pusher?.name || 'unknown'
+    const commitSha = req.body.head_commit?.id
+    const pusher = req.body.pusher?.name || 'unknown'
     const filesChanged: any = [
-      ...(payload.head_commit?.added || []),
-      ...(payload.head_commit?.modified || []),
+      ...(req.body.head_commit?.added || []),
+      ...(req.body.head_commit?.modified || []),
     ]
 
-    // TODO: Extract projectId from repo name
     const projectId = 'hardcoded_for_now'
 
     // Check if deployment already exists (DUPLICATE PREVENTION)
@@ -46,7 +70,7 @@ router.post('/github', async (req: Request, res: Response) => {
         commitSha,
         deployedBy: pusher,
         filesChanged,
-        timestamp: new Date(payload.head_commit?.timestamp || Date.now()),
+        timestamp: new Date(req.body.head_commit?.timestamp || Date.now()),
       })
       .returning()
 
