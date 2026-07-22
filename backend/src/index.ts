@@ -70,11 +70,13 @@ httpServer.listen(PORT, () => {
   console.log(`✅ Backend running on http://localhost:${PORT}`)
   console.log(`📊 Health check: curl http://localhost:${PORT}/health`)
 
-  // Start correlation cron job (every 5 seconds)
-  cron.schedule('*/5 * * * * *', () => {
-    detectIncidents()
-  })
-  console.log('🔍 Correlation engine started (runs every 5 seconds)')
+  // COMMENTED OUT: Person 2's correlation worker handles ALL incident creation
+  // Person 1's cron job was creating incidents with hardcoded thresholds
+  // Person 2's worker has superior root-cause analysis, deployment correlation, and confidence levels
+  // cron.schedule('*/5 * * * * *', () => {
+  //   detectIncidents()
+  // })
+  console.log('🔍 Correlation engine delegated to Person 2 worker (handles ALL incident creation)')
 
   // Start log retention cron job (every day at 2 AM)
   cron.schedule('0 2 * * *', async () => {
