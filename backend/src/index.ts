@@ -16,7 +16,6 @@ import webhookRoutes from "./routes/webhooks";
 import incidentRoutes from "./routes/incidents";
 import teamRoutes from "./routes/team";
 import slackRoutes from "./routes/slack";
-
 import {
   loginLimiter,
   registerLimiter,
