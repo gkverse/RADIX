@@ -1,0 +1,339 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #0f172a;
+  color: #ffffff;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+* {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ===== CARD ENHANCEMENTS ===== */
+.card {
+  background: linear-gradient(135deg, #111827 0%, #0f172a 100%);
+  border: 1px solid rgba(31, 41, 55, 0.5);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  backdrop-filter: blur(10px);
+  position: relative;
+  overflow: hidden;
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0%, transparent 50%);
+  pointer-events: none;
+}
+
+.card:hover {
+  border-color: rgba(59, 130, 246, 0.3);
+  box-shadow: 0 20px 50px -12px rgba(59, 130, 246, 0.15);
+  transform: perspective(1000px) rotateX(-2deg) translateY(-4px);
+}
+
+/* ===== ANIMATIONS ===== */
+@keyframes slideInTop {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes glow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(59, 130, 246, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(59, 130, 246, 0.4);
+  }
+}
+
+.incident-new {
+  animation: slideInTop 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.status-dot {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.status-dot.healthy {
+  background-color: #22c55e;
+}
+
+.status-dot.degraded {
+  background-color: #eab308;
+}
+
+.status-dot.down {
+  background-color: #ef4444;
+  animation: pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* ===== BUTTON ENHANCEMENTS ===== */
+button {
+  position: relative;
+  overflow: hidden;
+}
+
+button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  transform: translate(-50%, -50%);
+  transition: width 0.6s, height 0.6s;
+  pointer-events: none;
+}
+
+button:hover::before {
+  width: 300px;
+  height: 300px;
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+/* ===== INPUT ENHANCEMENTS ===== */
+input,
+textarea {
+  transition: all 0.3s ease;
+}
+
+input:focus,
+textarea:focus {
+  background-color: #1f2937 !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 20px rgba(59, 130, 246, 0.2);
+}
+
+/* ===== SKELETON LOADING ===== */
+@keyframes skeleton-loading {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #1f2937 25%, #374151 50%, #1f2937 75%);
+  background-size: 1000px 100%;
+  animation: skeleton-loading 2s infinite;
+  border-radius: 0.5rem;
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #374151;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4b5563;
+}
+
+/* ===== FADE IN ===== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.5s ease-in;
+}
+
+/* ===== BADGE EFFECTS ===== */
+.confidence-high {
+  box-shadow: 0 0 20px rgba(34, 197, 94, 0.2);
+  animation: glow 3s ease-in-out infinite;
+}
+
+.confidence-medium {
+  box-shadow: 0 0 20px rgba(234, 179, 8, 0.2);
+}
+
+.confidence-low {
+  box-shadow: 0 0 20px rgba(249, 115, 22, 0.2);
+}
+
+/* ===== HEADER POLISH ===== */
+header {
+  animation: slideInTop 0.5s ease-out;
+}
+
+/* ===== SIDEBAR POLISH ===== */
+aside a {
+  position: relative;
+}
+
+aside a::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: #3b82f6;
+  transition: width 0.3s ease;
+}
+
+aside a:hover::after {
+  width: 100%;
+}
+
+/* ===== SECTION HEADERS ===== */
+h1, h2 {
+  animation: slideInLeft 0.5s ease-out;
+}
+
+/* ===== INTERACTIVE ELEMENTS ===== */
+.hover-lift {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hover-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.3);
+}
+
+/* ===== INCIDENT ITEM POLISH ===== */
+.card {
+  cursor: pointer;
+}
+
+.card:not(button) {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card:not(button):hover {
+  cursor: pointer;
+}
+
+/* ===== TEXT ANIMATIONS ===== */
+@keyframes typewriter {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.animate-text {
+  animation: fadeIn 0.8s ease-in;
+}
+
+/* ===== SMOOTH GRID ===== */
+.grid {
+  animation: fadeIn 0.6s ease-out;
+}
+
+/* ===== CHART ANIMATION ===== */
+.recharts-wrapper {
+  animation: fadeIn 0.8s ease-out;
+}
+
+/* ===== STATUS BADGE COLORS ===== */
+.status-open {
+  color: #ef4444;
+}
+
+.status-investigating {
+  color: #3b82f6;
+}
+
+.status-resolved {
+  color: #22c55e;
+}
+
+/* ===== RESPONSIVE POLISH ===== */
+@media (max-width: 768px) {
+  .card {
+    padding: 1rem;
+  }
+  
+  h1 {
+    font-size: 1.5rem;
+  }
+}
