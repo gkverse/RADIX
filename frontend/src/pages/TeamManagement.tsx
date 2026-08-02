@@ -1,247 +1,208 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { DashboardLayout } from '../components/DashboardLayout'
+import { api, projectsAPI } from '../lib/api'
 
-interface TeamMember {
+interface Member {
   id: string
+  userId: string
   name: string
   email: string
-  role: 'admin' | 'member' | 'viewer'
-  joinedAt: string
+  role: 'owner' | 'member'
+  invitedAt: string
 }
 
 export function TeamManagement() {
-  const navigate = useNavigate()
-  const [members, setMembers] = useState<TeamMember[]>([
-    {
-      id: '1',
-      name: 'You',
-      email: 'you@example.com',
-      role: 'admin',
-      joinedAt: '2026-01-15',
-    },
-    {
-      id: '2',
-      name: 'John Doe',
-      email: 'john@example.com',
-      role: 'member',
-      joinedAt: '2026-02-20',
-    },
-    {
-      id: '3',
-      name: 'Jane Smith',
-      email: 'jane@example.com',
-      role: 'member',
-      joinedAt: '2026-03-10',
-    },
-  ])
-
+  const [members, setMembers] = useState<Member[]>([])
+  const [loading, setLoading] = useState(true)
   const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState<'member' | 'viewer'>('member')
   const [inviting, setInviting] = useState(false)
-  const [message, setMessage] = useState('')
+  const [inviteSuccess, setInviteSuccess] = useState('')
+  const [inviteError, setInviteError] = useState('')
+  const [projectId, setProjectId] = useState<string>('')
 
-  const handleInvite = async () => {
-    if (!inviteEmail) return
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const projRes = await projectsAPI.list()
+        const proj = projRes.data[0]
+        if (proj) {
+          setProjectId(proj.id)
+          const membersRes = await api.get(`/api/projects/${proj.id}/members`)
+          setMembers(membersRes.data)
+        }
+      } catch {
+        // Handle error
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchData()
+  }, [])
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!inviteEmail.trim() || !projectId) return
 
     setInviting(true)
+    setInviteSuccess('')
+    setInviteError('')
+
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-      setMessage('✅ Invitation sent!')
+      await api.post(`/api/projects/${projectId}/invite`, { email: inviteEmail })
+      setInviteSuccess(`Invite sent to ${inviteEmail} — they'll receive an email.`)
       setInviteEmail('')
-      setInviteRole('member')
-      setTimeout(() => setMessage(''), 3000)
-    } catch (err) {
-      setMessage('❌ Failed to send invitation')
+    } catch (err: any) {
+      setInviteError(err.response?.data?.error || 'Failed to send invite')
     } finally {
       setInviting(false)
     }
   }
 
-  const handleRemoveMember = (id: string) => {
-    setMembers(members.filter((m) => m.id !== id))
-    setMessage('👋 Member removed')
-    setTimeout(() => setMessage(''), 2000)
-  }
+  const handleRemove = async (memberId: string) => {
+    if (!projectId || !confirm('Remove this team member?')) return
 
-  const handleChangeRole = (id: string, newRole: 'admin' | 'member' | 'viewer') => {
-    setMembers(
-      members.map((m) =>
-        m.id === id ? { ...m, role: newRole } : m
-      )
-    )
-    setMessage('🔄 Role updated')
-    setTimeout(() => setMessage(''), 2000)
-  }
-
-  const getRoleBadgeColor = (role: string) => {
-    switch (role) {
-      case 'admin':
-        return 'bg-purple-900 text-purple-200'
-      case 'member':
-        return 'bg-blue-900 text-blue-200'
-      case 'viewer':
-        return 'bg-gray-900 text-gray-200'
-      default:
-        return 'bg-dark-900 text-gray-400'
+    try {
+      await api.delete(`/api/projects/${projectId}/members/${memberId}`)
+      setMembers(members.filter((m) => m.id !== memberId))
+    } catch {
+      alert('Failed to remove member')
     }
   }
 
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map((n) => n.charAt(0))
+      .join('')
+      .toUpperCase()
+      .substring(0, 2)
+  }
+
   return (
-    <div className="min-h-screen bg-dark-950">
-      {/* Header */}
-      <header className="border-b border-dark-100 bg-dark-900 sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex justify-between items-center">
-          <button
-            onClick={() => navigate('/dashboard')}
-            className="text-gray-400 hover:text-white transition-colors"
-          >
-            ← Back
-          </button>
-          <h1 className="text-2xl font-bold">Team Management</h1>
-          <div className="w-20"></div>
+    <DashboardLayout>
+      <div className="max-w-2xl space-y-8 fade-in-up">
+        <div>
+          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            Team Management
+          </h1>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
+            Invite team members and manage access
+          </p>
         </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="max-w-5xl mx-auto px-6 py-8 space-y-8">
-        {/* Success Message */}
-        {message && (
-          <div className="bg-green-900 border-l-4 border-green-400 p-4 rounded-r-lg text-green-100 fade-in">
-            {message}
+        {/* Invite Form */}
+        <div className="card-static p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
+              <path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+              <circle cx="8.5" cy="7" r="4" />
+              <line x1="20" y1="8" x2="20" y2="14" />
+              <line x1="23" y1="11" x2="17" y2="11" />
+            </svg>
+            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+              Invite Member
+            </h2>
           </div>
-        )}
 
-        {/* Invite Section */}
-        <section className="bg-blue-900 border-l-4 border-blue-400 p-6 rounded-r-lg space-y-4">
-          <h2 className="text-xl font-bold">Invite Team Member</h2>
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <input
-                type="email"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="user@example.com"
-                className="bg-blue-800 border border-blue-600 rounded px-3 py-2 text-white placeholder-blue-300"
-              />
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as 'member' | 'viewer')}
-                className="bg-blue-800 border border-blue-600 rounded px-3 py-2 text-white"
-              >
-                <option value="member">Member</option>
-                <option value="viewer">Viewer</option>
-              </select>
-              <button
-                onClick={handleInvite}
-                disabled={inviting || !inviteEmail}
-                className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 px-4 py-2 rounded font-medium"
-              >
-                {inviting ? '📤 Sending...' : '📧 Send Invite'}
-              </button>
+          <form onSubmit={handleInvite} className="flex gap-2">
+            <input
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              className="input flex-1"
+              placeholder="teammate@company.com"
+              required
+            />
+            <button
+              type="submit"
+              disabled={inviting || !inviteEmail.trim()}
+              className="btn btn-primary btn-sm"
+              style={{ opacity: inviting ? 0.6 : 1 }}
+            >
+              {inviting ? 'Sending...' : 'Send Invite'}
+            </button>
+          </form>
+
+          {inviteSuccess && (
+            <div className="callout callout-success mt-3 p-3">
+              <p className="text-xs" style={{ color: '#4ade80' }}>{inviteSuccess}</p>
             </div>
-            <p className="text-sm text-blue-100">
-              They'll receive an email to join the project
-            </p>
-          </div>
-        </section>
+          )}
+          {inviteError && (
+            <div className="callout callout-danger mt-3 p-3">
+              <p className="text-xs" style={{ color: '#f87171' }}>{inviteError}</p>
+            </div>
+          )}
+        </div>
 
-        {/* Team Members */}
-        <section>
-          <h2 className="text-2xl font-bold mb-6">Team Members ({members.length})</h2>
-          <div className="space-y-3">
-            {members.map((member) => (
-              <div key={member.id} className="card">
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-purple-600 flex items-center justify-center font-bold text-white">
-                        {member.name.charAt(0)}
-                      </div>
-                      <div>
-                        <h3 className="font-semibold">{member.name}</h3>
-                        <p className="text-sm text-gray-400">{member.email}</p>
-                      </div>
+        {/* Members List */}
+        <div>
+          <p className="section-label">
+            Team Members ({members.length})
+          </p>
+
+          {loading ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="skeleton h-16 w-full" />
+              ))}
+            </div>
+          ) : members.length === 0 ? (
+            <div className="card-static p-8 text-center">
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                No team members yet. Invite your first teammate above.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {members.map((member) => (
+                <div
+                  key={member.id}
+                  className="card-static p-4 flex items-center justify-between"
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                      style={{
+                        background: member.role === 'owner' ? 'var(--accent-subtle)' : 'var(--bg-elevated)',
+                        color: member.role === 'owner' ? 'var(--accent)' : 'var(--text-secondary)',
+                        border: `1px solid ${member.role === 'owner' ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                      }}
+                    >
+                      {getInitials(member.name)}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {member.name}
+                      </p>
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {member.email}
+                      </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <select
-                      value={member.role}
-                      onChange={(e) =>
-                        handleChangeRole(member.id, e.target.value as any)
-                      }
-                      className={`bg-dark-900 border border-dark-100 rounded px-3 py-1 text-sm font-medium ${getRoleBadgeColor(
-                        member.role
-                      )}`}
+                    <span
+                      className={`badge ${member.role === 'owner' ? 'badge-high' : 'badge-none'}`}
                     >
-                      <option value="admin">Admin</option>
-                      <option value="member">Member</option>
-                      <option value="viewer">Viewer</option>
-                    </select>
-
-                    {member.id !== '1' && (
+                      {member.role}
+                    </span>
+                    {member.role !== 'owner' && (
                       <button
-                        onClick={() => handleRemoveMember(member.id)}
-                        className="text-red-400 hover:text-red-300 transition-colors"
+                        onClick={() => handleRemove(member.id)}
+                        className="btn btn-ghost btn-sm text-xs"
+                        style={{ color: 'var(--text-muted)' }}
                       >
-                        ✕
+                        Remove
                       </button>
                     )}
                   </div>
                 </div>
-
-                <p className="text-xs text-gray-500 mt-3">
-                  Joined {new Date(member.joinedAt).toLocaleDateString()}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Role Descriptions */}
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold">Role Permissions</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="card">
-              <h3 className="font-semibold mb-2 text-purple-400">Admin</h3>
-              <ul className="text-sm text-gray-400 space-y-1">
-                <li>✅ Full project access</li>
-                <li>✅ Manage team</li>
-                <li>✅ Configure settings</li>
-                <li>✅ Delete project</li>
-              </ul>
+              ))}
             </div>
-
-            <div className="card">
-              <h3 className="font-semibold mb-2 text-blue-400">Member</h3>
-              <ul className="text-sm text-gray-400 space-y-1">
-                <li>✅ View incidents</li>
-                <li>✅ Add comments</li>
-                <li>✅ Update status</li>
-                <li>❌ Manage team</li>
-              </ul>
-            </div>
-
-            <div className="card">
-              <h3 className="font-semibold mb-2 text-gray-400">Viewer</h3>
-              <ul className="text-sm text-gray-400 space-y-1">
-                <li>✅ View incidents</li>
-                <li>✅ View metrics</li>
-                <li>❌ Edit incidents</li>
-                <li>❌ Manage team</li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        {/* Back Button */}
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="bg-dark-900 hover:bg-dark-800 px-6 py-2 rounded font-medium text-gray-400 transition-colors"
-        >
-          ← Back to Dashboard
-        </button>
-      </main>
-    </div>
+          )}
+        </div>
+      </div>
+    </DashboardLayout>
   )
 }

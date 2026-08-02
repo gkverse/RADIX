@@ -1,9 +1,9 @@
-import {  useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../hooks/useAuth'
 import { useProjects } from '../hooks/useProjects'
 import { useIncidents } from '../hooks/useIncidents'
 import { useRealtimeUpdates } from '../hooks/useRealtimeUpdates'
+import { DashboardLayout } from '../components/DashboardLayout'
 import { ServiceHealthCard } from '../components/ServiceHealthCard'
 import { IncidentFeedItem } from '../components/IncidentFeedItem'
 import { MetricsChart } from '../components/MetricsChart'
@@ -11,8 +11,7 @@ import { ServiceTopology } from '../components/ServiceTopology'
 import { LoadingSkeleton } from '../components/LoadingSkeleton'
 
 export function Dashboard() {
-  const { user, logout } = useAuth()
-  const { projects, loading: projectsLoading } = useProjects()
+  const { projects } = useProjects()
   const { incidents, loading: incidentsLoading, setIncidents } = useIncidents()
   const navigate = useNavigate()
   const [metricsData, setMetricsData] = useState<any[]>([
@@ -26,7 +25,6 @@ export function Dashboard() {
 
   const selectedProject = projects[0]
 
-  // Real-time updates
   useRealtimeUpdates(selectedProject?.id, {
     onIncidentNew: (incident) => {
       setIncidents([incident, ...incidents])
@@ -42,148 +40,114 @@ export function Dashboard() {
     },
   })
 
-  // Mock services
   const services = [
-    { name: 'API Gateway', errorRate: 0.5, responseTime: 120, cpu: 25 },
-    { name: 'Database', errorRate: 1.2, responseTime: 45, cpu: 35 },
-    { name: 'Cache Service', errorRate: 0.1, responseTime: 5, cpu: 15 },
+    { name: 'API Gateway', errorRate: 0.5, responseTime: 120, cpu: 25, dbLatency: 40 },
+    { name: 'Payment Service', errorRate: 1.2, responseTime: 180, cpu: 35, dbLatency: 65 },
+    { name: 'User Service', errorRate: 0.1, responseTime: 45, cpu: 15, dbLatency: 12 },
+    { name: 'Notification Service', errorRate: 0.3, responseTime: 90, cpu: 20, dbLatency: 28 },
   ]
 
   return (
-    <div className="min-h-screen bg-dark-950">
-      {/* Header */}
-      <header className="border-b border-dark-100 bg-dark-900 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold">🚨 Engineering Intelligence</h1>
-            <p className="text-sm text-gray-400">Real-time incident correlation</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-gray-400">{user?.name}</span>
-            <button
-              onClick={logout}
-              className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded text-sm font-medium"
-            >
-              Logout
-            </button>
-          </div>
+    <DashboardLayout projectName={selectedProject?.name || 'Loading...'}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+        {/* Page Header */}
+        <div className="fade-in-up">
+          <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>
+            Dashboard
+          </h1>
+          <p style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+            Monitor service health and active incidents in real-time
+          </p>
         </div>
-      </header>
 
-      {/* Main Layout */}
-      <div className="flex">
-        {/* Sidebar */}
-        <aside className="w-64 border-r border-dark-100 bg-dark-900 p-6 sticky top-16 h-[calc(100vh-64px)] overflow-y-auto">
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-                Navigation
-              </h2>
-              <nav className="space-y-2">
-                <a href="#" className="block px-3 py-2 rounded bg-blue-600 text-white text-sm font-medium">
-                  Dashboard
-                </a>
-                <a href="#" className="block px-3 py-2 rounded hover:bg-dark-800 text-gray-400 text-sm">
-                  Incidents
-                </a>
-                <a href="#" className="block px-3 py-2 rounded hover:bg-dark-800 text-gray-400 text-sm">
-                  Team
-                </a>
-                <a href="#" className="block px-3 py-2 rounded hover:bg-dark-800 text-gray-400 text-sm">
-                  Settings
-                </a>
-              </nav>
-            </div>
-
-            <div>
-              <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-                Projects
-              </h2>
-              <div className="space-y-2">
-                {projectsLoading ? (
-                  <div className="px-3 py-2 text-sm text-gray-400">Loading...</div>
-                ) : projects.length > 0 ? (
-                  projects.map((project) => (
-                    <div
-                      key={project.id}
-                      className="px-3 py-2 rounded bg-dark-800 text-sm text-gray-300 cursor-pointer hover:bg-dark-700"
-                    >
-                      {project.name}
-                    </div>
-                  ))
-                ) : (
-                  <div className="px-3 py-2 text-sm text-gray-400">No projects yet</div>
-                )}
-              </div>
-            </div>
+        {/* Service Health Cards */}
+        <section className="fade-in-up">
+          <p className="section-label">Service Health</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+            {services.map((service) => (
+              <ServiceHealthCard
+                key={service.name}
+                serviceName={service.name}
+                errorRate={service.errorRate}
+                responseTime={service.responseTime}
+                cpu={service.cpu}
+                lastUpdated="now"
+              />
+            ))}
           </div>
-        </aside>
+        </section>
 
-        {/* Main Content */}
-        <main className="flex-1 p-8">
-          <div className="max-w-7xl mx-auto space-y-8">
-            {/* Section 1: Service Health Cards */}
-            <section>
-              <h2 className="text-xl font-bold mb-4">Service Health</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {services.map((service) => (
-                  <ServiceHealthCard
-                    key={service.name}
-                    serviceName={service.name}
-                    errorRate={service.errorRate}
-                    responseTime={service.responseTime}
-                    cpu={service.cpu}
-                    lastUpdated="now"
+        {/* Metrics Chart */}
+        <section className="fade-in-up">
+          <p className="section-label">Metrics Overview</p>
+          <div className="card-static" style={{ padding: '20px' }}>
+            <MetricsChart data={metricsData} />
+          </div>
+        </section>
+
+        {/* 3D Topology */}
+        <section className="fade-in-up">
+          <p className="section-label">Service Topology</p>
+          <div className="card-static" style={{ height: '340px', padding: 0, overflow: 'hidden' }}>
+            <ServiceTopology services={services} />
+          </div>
+        </section>
+
+        {/* Incident Feed */}
+        <section className="fade-in-up">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+            <p className="section-label" style={{ marginBottom: 0 }}>Live Incident Feed</p>
+            <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+              {incidents.length} incident{incidents.length !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {incidentsLoading ? (
+              <LoadingSkeleton type="incident" count={3} />
+            ) : incidents.length > 0 ? (
+              incidents.map((incident, index) => (
+                <div
+                  key={incident.id}
+                  className={index === 0 ? 'incident-new' : 'fade-in'}
+                >
+                  <IncidentFeedItem
+                    serviceName={incident.serviceName}
+                    aiSummary={incident.aiSummary}
+                    confidence={incident.confidence}
+                    status={incident.status}
+                    createdAt={incident.createdAt}
+                    onClick={() => navigate(`/incidents/${incident.id}`)}
                   />
-                ))}
+                </div>
+              ))
+            ) : (
+              <div
+                className="card-static"
+                style={{ textAlign: 'center', padding: '48px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}
+              >
+                <div
+                  style={{
+                    width: '48px',
+                    height: '48px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'rgba(34, 197, 94, 0.1)',
+                    border: '1px solid rgba(34, 197, 94, 0.2)',
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </div>
+                <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>All clear</p>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>No incidents detected — your services are healthy</p>
               </div>
-            </section>
-
-            {/* Section 2: Metrics Chart */}
-            <section>
-              <h2 className="text-xl font-bold mb-4">Metrics Overview</h2>
-              <div className="card">
-                <MetricsChart data={metricsData} />
-              </div>
-            </section>
-
-            {/* Section 3: Three.js Topology */}
-            <section>
-              <h2 className="text-xl font-bold mb-4">Service Topology (3D)</h2>
-              <div className="card h-96">
-                <ServiceTopology services={services} />
-              </div>
-            </section>
-
-            {/* Section 4: Incident Feed */}
-            <section>
-              <h2 className="text-xl font-bold mb-4">Live Incident Feed</h2>
-              <div className="space-y-3">
-                {incidentsLoading ? (
-                  <LoadingSkeleton type="incident" count={3} />
-                ) : incidents.length > 0 ? (
-                  incidents.map((incident) => (
-                    <div key={incident.id} className="incident-new">
-                      <IncidentFeedItem
-                        serviceName={incident.serviceName}
-                        aiSummary={incident.aiSummary}
-                        confidence={incident.confidence}
-                        status={incident.status}
-                        createdAt={incident.createdAt}
-                        onClick={() => navigate(`/incidents/${incident.id}`)}
-                      />
-                    </div>
-                  ))
-                ) : (
-                  <div className="card text-gray-400 text-center py-8">
-                    ✅ No incidents yet. Your app is healthy!
-                  </div>
-                )}
-              </div>
-            </section>
+            )}
           </div>
-        </main>
+        </section>
       </div>
-    </div>
+    </DashboardLayout>
   )
 }

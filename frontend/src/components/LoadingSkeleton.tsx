@@ -1,86 +1,80 @@
 interface LoadingSkeletonProps {
-  type?: 'card' | 'incident' | 'chart' | 'text' | 'service'
+  type: 'card' | 'text' | 'incident'
   count?: number
 }
 
-export function LoadingSkeleton({ type = 'card', count = 3 }: LoadingSkeletonProps) {
+export function LoadingSkeleton({ type, count = 1 }: LoadingSkeletonProps) {
+  const items = Array.from({ length: count }, (_, i) => i)
+
   if (type === 'card') {
     return (
-      <div className="space-y-4">
-        {Array.from({ length: count }).map((_, i) => (
-          <div key={i} className="card">
-            <div className="space-y-3">
-              <div className="skeleton h-6 w-3/4"></div>
-              <div className="skeleton h-4 w-full"></div>
-              <div className="skeleton h-4 w-5/6"></div>
+      <>
+        {items.map((i) => (
+          <div
+            key={i}
+            className="rounded-xl p-5"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <div className="skeleton w-3 h-3 rounded-full" />
+              <div className="skeleton h-4 w-32" />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <div className="skeleton h-2 w-12 mb-2" />
+                <div className="skeleton h-5 w-16" />
+              </div>
+              <div>
+                <div className="skeleton h-2 w-12 mb-2" />
+                <div className="skeleton h-5 w-14" />
+              </div>
+              <div>
+                <div className="skeleton h-2 w-8 mb-2" />
+                <div className="skeleton h-5 w-10" />
+              </div>
             </div>
           </div>
         ))}
-      </div>
+      </>
     )
   }
 
   if (type === 'incident') {
     return (
-      <div className="space-y-3">
-        {Array.from({ length: count }).map((_, i) => (
-          <div key={i} className="card">
-            <div className="flex justify-between items-start gap-4">
-              <div className="flex-1 space-y-2">
-                <div className="skeleton h-5 w-2/3"></div>
-                <div className="skeleton h-4 w-full"></div>
+      <>
+        {items.map((i) => (
+          <div
+            key={i}
+            className="rounded-xl p-4"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="skeleton w-2 h-2 rounded-full" />
+                  <div className="skeleton h-4 w-36" />
+                </div>
+                <div className="skeleton h-3 w-full mb-1.5" />
+                <div className="skeleton h-3 w-3/4 mb-3" />
+                <div className="flex gap-2">
+                  <div className="skeleton h-5 w-16 rounded-full" />
+                  <div className="skeleton h-5 w-20 rounded-full" />
+                </div>
               </div>
-              <div className="space-y-2">
-                <div className="skeleton h-6 w-20"></div>
-                <div className="skeleton h-6 w-20"></div>
-              </div>
+              <div className="skeleton h-3 w-12" />
             </div>
           </div>
         ))}
-      </div>
+      </>
     )
   }
 
-  if (type === 'service') {
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {Array.from({ length: count }).map((_, i) => (
-          <div key={i} className="card">
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <div className="skeleton h-6 w-1/2"></div>
-                <div className="skeleton h-4 w-4 rounded-full"></div>
-              </div>
-              <div className="skeleton h-4 w-full"></div>
-              <div className="skeleton h-4 w-5/6"></div>
-              <div className="skeleton h-4 w-4/5"></div>
-            </div>
-          </div>
-        ))}
-      </div>
-    )
-  }
-
-  if (type === 'chart') {
-    return (
-      <div className="card h-80">
-        <div className="space-y-4">
-          <div className="skeleton h-6 w-1/4"></div>
-          <div className="skeleton h-64 w-full"></div>
-        </div>
-      </div>
-    )
-  }
-
-  if (type === 'text') {
-    return (
-      <div className="space-y-3">
-        {Array.from({ length: count }).map((_, i) => (
-          <div key={i} className="skeleton h-4 w-full"></div>
-        ))}
-      </div>
-    )
-  }
-
-  return null
+  // text type
+  return (
+    <div className="space-y-3">
+      {items.map((i) => (
+        <div key={i} className="skeleton h-4" style={{ width: `${85 - i * 10}%` }} />
+      ))}
+    </div>
+  )
 }

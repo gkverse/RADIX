@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { authAPI } from '../lib/api'
+import { ApiKeyModal } from '../components/ApiKeyModal'
 
 export function RegisterPage() {
   const navigate = useNavigate()
@@ -9,7 +10,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [apiKey, setApiKey] = useState('')
+  const [apiKey, setApiKey] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -18,107 +19,154 @@ export function RegisterPage() {
 
     try {
       const res = await authAPI.register(name, email, password)
-      const { token, apiKey } = res.data
+      const { token, apiKey: key } = res.data
       localStorage.setItem('authToken', token)
-      setApiKey(apiKey)
+
+      if (key) {
+        setApiKey(key)
+      } else {
+        navigate('/dashboard')
+      }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Registration failed')
+      if (err.response?.status === 429) {
+        setError('Too many registration attempts. Try again in 1 hour.')
+      } else {
+        setError(err.response?.data?.error || 'Registration failed')
+      }
     } finally {
       setLoading(false)
     }
   }
 
-  if (apiKey) {
-    return (
-      <div className="min-h-screen bg-dark-950 flex items-center justify-center p-4">
-        <div className="w-full max-w-md card">
-          <h1 className="text-3xl font-bold mb-4">🎉 Welcome!</h1>
-          <p className="text-gray-300 mb-4">Your API key has been generated. Save it now — you can't retrieve it again!</p>
-          
-          <div className="bg-dark-950 border border-yellow-600 p-3 rounded mb-4 font-mono text-sm break-all">
-            {apiKey}
-          </div>
-
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(apiKey)
-              alert('Copied to clipboard!')
-            }}
-            className="w-full bg-green-600 hover:bg-green-700 px-4 py-2 rounded font-medium mb-2"
-          >
-            📋 Copy API Key
-          </button>
-
-          <button
-            onClick={() => navigate('/dashboard')}
-            className="w-full bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded font-medium"
-          >
-            Go to Dashboard
-          </button>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="min-h-screen bg-dark-950 flex items-center justify-center">
-      <div className="w-full max-w-md card">
-        <h1 className="text-3xl font-bold mb-6">Register</h1>
+    <div
+      className="min-h-screen flex items-center justify-center px-4"
+      style={{ background: 'var(--bg-base)' }}
+    >
+      {/* Background glow */}
+      <div
+        className="fixed inset-0 pointer-events-none"
+        style={{
+          background: 'radial-gradient(ellipse 50% 50% at 50% 40%, rgba(232, 101, 26, 0.06) 0%, transparent 70%)',
+        }}
+      />
 
-        {error && (
-          <div className="bg-red-900 text-red-100 p-3 rounded mb-4 text-sm">
-            {error}
+      {/* API Key Modal */}
+      {apiKey && (
+        <ApiKeyModal
+          apiKey={apiKey}
+          onClose={() => {
+            setApiKey(null)
+            navigate('/dashboard')
+          }}
+        />
+      )}
+
+      <div className="w-full max-w-md relative z-10 fade-in-up">
+        {/* Logo */}
+        <div className="flex items-center justify-center gap-2.5 mb-8">
+          <div className="w-10 h-10 rounded-full border-2 border-accent flex items-center justify-center">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-accent">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
           </div>
-        )}
+          <span className="font-bold text-lg" style={{ color: 'var(--text-primary)' }}>
+            EIP<sup className="text-[8px] ml-0.5 opacity-50">®</sup>
+          </span>
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full bg-dark-900 border border-dark-100 rounded px-3 py-2 focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
+        {/* Card */}
+        <div className="card-static p-8" style={{ background: 'var(--bg-surface)' }}>
+          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+            Create an account
+          </h1>
+          <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
+            Start monitoring your services in minutes
+          </p>
 
-          <div>
-            <label className="block text-sm font-medium mb-1">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-dark-900 border border-dark-100 rounded px-3 py-2 focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
+          {error && (
+            <div className="callout callout-danger mb-5 p-3">
+              <p className="text-sm" style={{ color: '#f87171' }}>{error}</p>
+            </div>
+          )}
 
-          <div>
-            <label className="block text-sm font-medium mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-dark-900 border border-dark-100 rounded px-3 py-2 focus:outline-none focus:border-blue-500"
-              required
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                Full Name
+              </label>
+              <input
+                id="register-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="input"
+                placeholder="John Doe"
+                required
+              />
+            </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-500 px-4 py-2 rounded font-medium"
-          >
-            {loading ? 'Creating...' : 'Register'}
-          </button>
-        </form>
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                Email
+              </label>
+              <input
+                id="register-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input"
+                placeholder="you@company.com"
+                required
+              />
+            </div>
 
-        <p className="mt-4 text-sm text-gray-400">
-          Already have an account?{' '}
-          <Link to="/login" className="text-blue-400 hover:underline">
-            Login here
-          </Link>
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                Password
+              </label>
+              <input
+                id="register-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input"
+                placeholder="Minimum 8 characters"
+                required
+                minLength={8}
+              />
+            </div>
+
+            <button
+              id="register-submit"
+              type="submit"
+              disabled={loading}
+              className="btn btn-primary w-full mt-2"
+              style={{ opacity: loading ? 0.6 : 1 }}
+            >
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <svg className="w-4 h-4" style={{ animation: 'spin 1s linear infinite' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M21 12a9 9 0 11-6.219-8.56" />
+                  </svg>
+                  Creating account...
+                </span>
+              ) : (
+                'Create account'
+              )}
+            </button>
+          </form>
+
+          <p className="mt-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>
+            Already have an account?{' '}
+            <Link to="/login" className="font-medium hover:underline" style={{ color: 'var(--accent)' }}>
+              Sign in
+            </Link>
+          </p>
+        </div>
+
+        <p className="mt-6 text-center text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+          Engineering Intelligence Platform v2.0
         </p>
       </div>
     </div>
