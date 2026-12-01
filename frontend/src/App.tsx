@@ -6,6 +6,8 @@ import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/login'
 import { RegisterPage } from './pages/Register'
 import { Dashboard } from './pages/Dashboard'
+import { IncidentsPage } from './pages/IncidentsPage'
+import { ServicesPage } from './pages/ServicesPage'
 import { IncidentDetail } from './pages/IncidentDetail'
 import { PublicStatusPage } from './pages/PublicStatusPage'
 import { ProjectSettings } from './pages/ProjectSettings'
@@ -74,6 +76,14 @@ export default function App() {
                 }
               />
               <Route
+                path="/incidents"
+                element={
+                  <ProtectedRoute>
+                    <IncidentsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/incidents/:id"
                 element={
                   <ProtectedRoute>
@@ -82,10 +92,10 @@ export default function App() {
                 }
               />
               <Route
-                path="/incidents"
+                path="/services"
                 element={
                   <ProtectedRoute>
-                    <Dashboard />
+                    <ServicesPage />
                   </ProtectedRoute>
                 }
               />

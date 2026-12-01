@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react'
 import { DashboardLayout } from '../components/DashboardLayout'
 import { CopyButton } from '../components/CopyButton'
 import { ApiKeyModal } from '../components/ApiKeyModal'
-import { api, projectsAPI } from '../lib/api'
+import { projectsAPI } from '../lib/api'
 
 export function ProjectSettings() {
   const [project, setProject] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [newProjectName, setNewProjectName] = useState('')
   const [repoName, setRepoName] = useState('')
   const [slackUrl, setSlackUrl] = useState('')
   const [saving, setSaving] = useState(false)
@@ -19,13 +20,13 @@ export function ProjectSettings() {
     const fetchProject = async () => {
       try {
         const res = await projectsAPI.list()
-        const proj = res.data[0]
+        const proj = Array.isArray(res.data) ? res.data[0] : res.data?.projects?.[0]
         if (proj) {
           setProject(proj)
           setRepoName(proj.repoName || '')
         }
       } catch {
-        // Handle error
+        // Handle error gracefully
       } finally {
         setLoading(false)
       }
@@ -33,10 +34,26 @@ export function ProjectSettings() {
     fetchProject()
   }, [])
 
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newProjectName.trim()) return
+    setSaving(true)
+    try {
+      const res = await projectsAPI.create(newProjectName.trim(), repoName.trim() || undefined)
+      setProject(res.data.project)
+      if (res.data.apiKey) setNewApiKey(res.data.apiKey)
+      setNewProjectName('')
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to create project')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const handleRegenerate = async () => {
     if (!project) return
     try {
-      const res = await api.post(`/api/projects/${project.id}/regenerate-key`)
+      const res = await projectsAPI.regenerateKey(project.id)
       setNewApiKey(res.data.apiKey)
       setConfirmRegen(false)
     } catch {
@@ -48,7 +65,7 @@ export function ProjectSettings() {
     if (!project) return
     setSaving(true)
     try {
-      await api.patch(`/api/projects/${project.id}`, { repoName })
+      await projectsAPI.update(project.id, { repoName })
       setRepoSaved(true)
       setTimeout(() => setRepoSaved(false), 3000)
     } catch {
@@ -62,7 +79,7 @@ export function ProjectSettings() {
     if (!project || !slackUrl.trim()) return
     setSaving(true)
     try {
-      await api.post(`/api/projects/${project.id}/slack-config`, { webhookUrl: slackUrl })
+      await projectsAPI.saveSlackConfig(project.id, { webhookUrl: slackUrl.trim() })
       setSlackSaved(true)
       setTimeout(() => setSlackSaved(false), 3000)
     } catch {
@@ -75,7 +92,7 @@ export function ProjectSettings() {
   if (loading) {
     return (
       <DashboardLayout>
-        <div className="max-w-2xl space-y-6">
+        <div className="max-w-4xl space-y-6">
           {[1, 2, 3].map((i) => (
             <div key={i} className="skeleton h-40 w-full" />
           ))}
@@ -86,59 +103,84 @@ export function ProjectSettings() {
 
   return (
     <DashboardLayout projectName={project?.name}>
-      {/* API Key Modal */}
-      {newApiKey && (
-        <ApiKeyModal apiKey={newApiKey} onClose={() => setNewApiKey(null)} />
-      )}
+      {newApiKey && <ApiKeyModal apiKey={newApiKey} onClose={() => setNewApiKey(null)} />}
 
-      <div className="max-w-2xl space-y-8 fade-in-up">
+      <div className="max-w-4xl space-y-6 fade-in-up">
         <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+          <h2 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
             Project Settings
-          </h1>
+          </h2>
           <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-            Manage API keys, GitHub integration, and notifications
+            Manage ingestion API keys, GitHub deploy webhooks, and Slack alerts
           </p>
         </div>
 
+        {!project && (
+          <div className="card-featured" style={{ padding: '24px 26px' }}>
+            <h3 className="text-base font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+              Create your first project
+            </h3>
+            <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>
+              Create a project to generate an ingestion API key and start correlating incidents.
+            </p>
+            <form onSubmit={handleCreateProject} className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={newProjectName}
+                onChange={(e) => setNewProjectName(e.target.value)}
+                placeholder="e.g. ecommerce-production"
+                className="input flex-1"
+                required
+              />
+              <button type="submit" disabled={saving} className="btn btn-primary">
+                {saving ? 'Creating...' : 'Create Project'}
+              </button>
+            </form>
+          </div>
+        )}
+
         {/* API Key Section */}
-        <div className="card-static p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" />
-              <path d="M7 11V7a5 5 0 0110 0v4" />
-            </svg>
-            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+        <div className="card-static" style={{ padding: '24px 26px' }}>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
               API Key
-            </h2>
+            </h3>
+            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+              SHA-256 hashed
+            </span>
           </div>
 
           <div
-            className="rounded-lg p-3 mb-4 font-mono text-sm flex items-center justify-between"
-            style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)' }}
+            className="rounded-xl p-3.5 mb-3 font-mono text-sm flex items-center justify-between"
+            style={{ background: '#0e121a', border: '1px solid rgba(255,255,255,0.07)' }}
           >
-            <span style={{ color: 'var(--text-muted)' }}>••••••••••••••••••••••••••••••••</span>
-            <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>SHA-256 hashed</span>
+            <span style={{ color: 'var(--text-muted)' }}>eip_••••••••••••••••••••••••••••••••</span>
+            <span className="text-xs" style={{ color: '#4ade80' }}>Active</span>
           </div>
 
           <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
-            Your API key is stored as a SHA-256 hash. It cannot be retrieved. Regenerate to get a new key.
+            Your API key is stored as a SHA-256 hash and cannot be retrieved. Regenerate to issue a new key.
           </p>
 
           {!confirmRegen ? (
-            <button onClick={() => setConfirmRegen(true)} className="btn btn-danger btn-sm">
+            <button
+              type="button"
+              onClick={() => setConfirmRegen(true)}
+              disabled={!project}
+              className="btn btn-danger btn-sm"
+            >
               Regenerate API Key
             </button>
           ) : (
             <div className="callout callout-danger p-4">
-              <p className="text-xs mb-3" style={{ color: '#f87171' }}>
-                ⚠️ This will invalidate your current key immediately. Your middleware will stop working until you update the key.
+              <p className="text-xs mb-3" style={{ color: '#f88383' }}>
+                This will invalidate your current key immediately. Update your middleware with the new key.
               </p>
               <div className="flex gap-2">
-                <button onClick={handleRegenerate} className="btn btn-danger btn-sm">
+                <button type="button" onClick={handleRegenerate} className="btn btn-danger btn-sm">
                   Yes, regenerate
                 </button>
-                <button onClick={() => setConfirmRegen(false)} className="btn btn-ghost btn-sm">
+                <button type="button" onClick={() => setConfirmRegen(false)} className="btn btn-ghost btn-sm">
                   Cancel
                 </button>
               </div>
@@ -146,14 +188,14 @@ export function ProjectSettings() {
           )}
 
           {/* Quick setup */}
-          <div className="mt-5 pt-5 border-t border-[var(--border-subtle)]">
+          <div className="mt-5 pt-5 border-t border-white/[0.06]">
             <p className="text-xs font-mono mb-2" style={{ color: 'var(--text-muted)' }}>
-              Quick setup snippet:
+              Quick middleware setup:
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <code
-                className="flex-1 rounded-lg p-2.5 text-xs font-mono overflow-x-auto"
-                style={{ background: 'var(--bg-base)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
+                className="flex-1 rounded-xl p-3 text-xs font-mono overflow-x-auto"
+                style={{ background: '#0e121a', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.07)' }}
               >
                 {`app.use(createEIPMiddleware({ apiKey: 'eip_...' }))`}
               </code>
@@ -162,64 +204,55 @@ export function ProjectSettings() {
           </div>
         </div>
 
-        {/* GitHub Repo Section */}
-        <div className="card-static p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
-              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22" />
-            </svg>
-            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+        {/* GitHub Repo & Slack Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* GitHub Repo Section */}
+          <div className="card-static" style={{ padding: '24px 26px' }}>
+            <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
               GitHub Repository
-            </h2>
+            </h3>
+            <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
+              Connect your repo to correlate deployment commits with spikes.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={repoName}
+                onChange={(e) => setRepoName(e.target.value)}
+                className="input flex-1"
+                placeholder="owner/repo-name"
+              />
+              <button type="button" onClick={handleSaveRepo} disabled={saving || !project} className="btn btn-primary btn-sm">
+                {repoSaved ? 'Saved' : 'Save'}
+              </button>
+            </div>
           </div>
-          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-            Connect your GitHub repo to receive deployment webhooks.
-          </p>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={repoName}
-              onChange={(e) => setRepoName(e.target.value)}
-              className="input flex-1"
-              placeholder="owner/repo-name"
-            />
-            <button onClick={handleSaveRepo} disabled={saving} className="btn btn-primary btn-sm">
-              {repoSaved ? '✓ Saved' : 'Save'}
-            </button>
-          </div>
-        </div>
 
-        {/* Slack Section */}
-        <div className="card-static p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
-              <path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z" />
-              <path d="M20.5 10H19V8.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-              <path d="M9.5 14c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5S8 21.33 8 20.5v-5c0-.83.67-1.5 1.5-1.5z" />
-              <path d="M3.5 14H5v1.5c0 .83-.67 1.5-1.5 1.5S2 16.33 2 15.5 2.67 14 3.5 14z" />
-              <path d="M14 14.5c0-.83.67-1.5 1.5-1.5h5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-5c-.83 0-1.5-.67-1.5-1.5z" />
-              <path d="M15.5 19H14v1.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5-.67-1.5-1.5-1.5z" />
-              <path d="M10 9.5C10 8.67 9.33 8 8.5 8h-5C2.67 8 2 8.67 2 9.5S2.67 11 3.5 11h5c.83 0 1.5-.67 1.5-1.5z" />
-              <path d="M8.5 5H10V3.5C10 2.67 9.33 2 8.5 2S7 2.67 7 3.5 7.67 5 8.5 5z" />
-            </svg>
-            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+          {/* Slack Section */}
+          <div className="card-static" style={{ padding: '24px 26px' }}>
+            <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
               Slack Notifications
-            </h2>
-          </div>
-          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-            Get incident alerts delivered to your Slack channel.
-          </p>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={slackUrl}
-              onChange={(e) => setSlackUrl(e.target.value)}
-              className="input flex-1"
-              placeholder="https://hooks.slack.com/services/..."
-            />
-            <button onClick={handleSaveSlack} disabled={saving || !slackUrl.trim()} className="btn btn-primary btn-sm">
-              {slackSaved ? '✓ Saved' : 'Test & Save'}
-            </button>
+            </h3>
+            <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
+              Send correlated root-cause incident alerts to Slack.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={slackUrl}
+                onChange={(e) => setSlackUrl(e.target.value)}
+                className="input flex-1"
+                placeholder="https://hooks.slack.com/services/..."
+              />
+              <button
+                type="button"
+                onClick={handleSaveSlack}
+                disabled={saving || !slackUrl.trim() || !project}
+                className="btn btn-primary btn-sm"
+              >
+                {slackSaved ? 'Saved' : 'Save'}
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { DashboardLayout } from '../components/DashboardLayout'
-import { api, projectsAPI } from '../lib/api'
+import { projectsAPI } from '../lib/api'
 
 interface Member {
-  id: string
+  membershipId?: string
+  id?: string
   userId: string
   name: string
   email: string
@@ -19,19 +20,22 @@ export function TeamManagement() {
   const [inviteSuccess, setInviteSuccess] = useState('')
   const [inviteError, setInviteError] = useState('')
   const [projectId, setProjectId] = useState<string>('')
+  const [projectName, setProjectName] = useState<string>('')
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const projRes = await projectsAPI.list()
-        const proj = projRes.data[0]
+        const proj = Array.isArray(projRes.data) ? projRes.data[0] : projRes.data?.projects?.[0]
         if (proj) {
           setProjectId(proj.id)
-          const membersRes = await api.get(`/api/projects/${proj.id}/members`)
-          setMembers(membersRes.data)
+          setProjectName(proj.name)
+          const membersRes = await projectsAPI.members(proj.id)
+          const list = Array.isArray(membersRes.data) ? membersRes.data : membersRes.data?.members || []
+          setMembers(list)
         }
       } catch {
-        // Handle error
+        // Handle error gracefully
       } finally {
         setLoading(false)
       }
@@ -48,8 +52,11 @@ export function TeamManagement() {
     setInviteError('')
 
     try {
-      await api.post(`/api/projects/${projectId}/invite`, { email: inviteEmail })
-      setInviteSuccess(`Invite sent to ${inviteEmail} — they'll receive an email.`)
+      const res = await projectsAPI.invite(projectId, inviteEmail.trim())
+      setInviteSuccess(res.data?.message || `Invite sent to ${inviteEmail}`)
+      if (res.data?.member) {
+        setMembers((prev) => [...prev, res.data.member])
+      }
       setInviteEmail('')
     } catch (err: any) {
       setInviteError(err.response?.data?.error || 'Failed to send invite')
@@ -58,53 +65,48 @@ export function TeamManagement() {
     }
   }
 
-  const handleRemove = async (memberId: string) => {
-    if (!projectId || !confirm('Remove this team member?')) return
+  const handleRemove = async (member: Member) => {
+    const targetId = member.userId || member.id
+    if (!projectId || !targetId || !confirm(`Remove ${member.name} from the project?`)) return
 
     try {
-      await api.delete(`/api/projects/${projectId}/members/${memberId}`)
-      setMembers(members.filter((m) => m.id !== memberId))
-    } catch {
-      alert('Failed to remove member')
+      await projectsAPI.removeMember(projectId, targetId)
+      setMembers((prev) => prev.filter((m) => (m.userId || m.id) !== targetId))
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to remove member')
     }
   }
 
-  const getInitials = (name: string) => {
-    return name
+  const getInitials = (name: string) =>
+    name
       .split(' ')
       .map((n) => n.charAt(0))
       .join('')
       .toUpperCase()
       .substring(0, 2)
-  }
 
   return (
-    <DashboardLayout>
-      <div className="max-w-2xl space-y-8 fade-in-up">
+    <DashboardLayout projectName={projectName}>
+      <div className="max-w-4xl space-y-6 fade-in-up">
         <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+          <h2 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
             Team Management
-          </h1>
+          </h2>
           <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-            Invite team members and manage access
+            Invite engineering teammates and manage project access
           </p>
         </div>
 
-        {/* Invite Form */}
-        <div className="card-static p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
-              <path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-              <circle cx="8.5" cy="7" r="4" />
-              <line x1="20" y1="8" x2="20" y2="14" />
-              <line x1="23" y1="11" x2="17" y2="11" />
-            </svg>
-            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-              Invite Member
-            </h2>
-          </div>
+        {/* Invite Card */}
+        <div className="card-static" style={{ padding: '24px 26px' }}>
+          <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
+            Invite Member
+          </h3>
+          <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
+            Teammates receive an email invitation and immediate access to incidents and comments.
+          </p>
 
-          <form onSubmit={handleInvite} className="flex gap-2">
+          <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
             <input
               type="email"
               value={inviteEmail}
@@ -115,83 +117,87 @@ export function TeamManagement() {
             />
             <button
               type="submit"
-              disabled={inviting || !inviteEmail.trim()}
-              className="btn btn-primary btn-sm"
-              style={{ opacity: inviting ? 0.6 : 1 }}
+              disabled={inviting || !inviteEmail.trim() || !projectId}
+              className="btn btn-primary"
+              style={{ opacity: inviting || !projectId ? 0.55 : 1 }}
             >
               {inviting ? 'Sending...' : 'Send Invite'}
             </button>
           </form>
 
           {inviteSuccess && (
-            <div className="callout callout-success mt-3 p-3">
+            <div className="callout callout-success mt-4 p-3">
               <p className="text-xs" style={{ color: '#4ade80' }}>{inviteSuccess}</p>
             </div>
           )}
           {inviteError && (
-            <div className="callout callout-danger mt-3 p-3">
-              <p className="text-xs" style={{ color: '#f87171' }}>{inviteError}</p>
+            <div className="callout callout-danger mt-4 p-3">
+              <p className="text-xs" style={{ color: '#f88383' }}>{inviteError}</p>
             </div>
           )}
         </div>
 
-        {/* Members List */}
-        <div>
-          <p className="section-label">
-            Team Members ({members.length})
-          </p>
+        {/* Members Card */}
+        <div className="card-static" style={{ padding: '24px 26px' }}>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Team Members
+            </h3>
+            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+              {members.length} total
+            </span>
+          </div>
 
           {loading ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="skeleton h-16 w-full" />
               ))}
             </div>
           ) : members.length === 0 ? (
-            <div className="card-static p-8 text-center">
-              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                No team members yet. Invite your first teammate above.
-              </p>
-            </div>
+            <p className="text-sm py-6 text-center" style={{ color: 'var(--text-muted)' }}>
+              {projectId
+                ? 'No team members yet. Invite your first teammate above.'
+                : 'Create a project in Settings first to invite team members.'}
+            </p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-white/[0.06]">
               {members.map((member) => (
                 <div
-                  key={member.id}
-                  className="card-static p-4 flex items-center justify-between"
+                  key={member.userId || member.id}
+                  className="py-4 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <div
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                      className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                       style={{
-                        background: member.role === 'owner' ? 'var(--accent-subtle)' : 'var(--bg-elevated)',
-                        color: member.role === 'owner' ? 'var(--accent)' : 'var(--text-secondary)',
-                        border: `1px solid ${member.role === 'owner' ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                        background: member.role === 'owner' ? 'var(--accent-subtle)' : '#1e2533',
+                        color: member.role === 'owner' ? 'var(--accent)' : 'var(--text-primary)',
+                        border: `1px solid ${member.role === 'owner' ? 'var(--accent-border)' : 'rgba(255,255,255,0.08)'}`,
                       }}
                     >
                       {getInitials(member.name)}
                     </div>
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
                         {member.name}
                       </p>
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
                         {member.email}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`badge ${member.role === 'owner' ? 'badge-high' : 'badge-none'}`}
-                    >
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className={`badge ${member.role === 'owner' ? 'badge-high' : 'badge-none'}`}>
                       {member.role}
                     </span>
                     {member.role !== 'owner' && (
                       <button
-                        onClick={() => handleRemove(member.id)}
+                        type="button"
+                        onClick={() => handleRemove(member)}
                         className="btn btn-ghost btn-sm text-xs"
-                        style={{ color: 'var(--text-muted)' }}
+                        style={{ color: '#f88383' }}
                       >
                         Remove
                       </button>

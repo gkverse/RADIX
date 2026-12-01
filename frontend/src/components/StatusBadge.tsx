@@ -9,16 +9,10 @@ export function StatusBadge({ status }: StatusBadgeProps) {
     resolved: { label: 'Resolved', className: 'badge-resolved' },
   }
 
-  const { label, className } = config[status]
+  const { label, className } = config[status] || config.open
 
   return (
     <span className={`badge ${className}`}>
-      <span
-        className="w-1.5 h-1.5 rounded-full"
-        style={{
-          backgroundColor: status === 'open' ? '#ef4444' : status === 'investigating' ? '#3b82f6' : '#22c55e',
-        }}
-      />
       {label}
     </span>
   )

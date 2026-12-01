@@ -5,23 +5,10 @@ interface PostmortemDisplayProps {
 
 export function PostmortemDisplay({ postmortem, generatedAt }: PostmortemDisplayProps) {
   return (
-    <div
-      className="callout rounded-lg p-5"
-      style={{
-        background: 'rgba(20, 184, 166, 0.06)',
-        borderLeftColor: '#14b8a6',
-        borderLeftWidth: '3px',
-      }}
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" strokeWidth="2">
-          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="16" y1="13" x2="8" y2="13" />
-          <line x1="16" y1="17" x2="8" y2="17" />
-          <polyline points="10 9 9 9 8 9" />
-        </svg>
-        <h3 className="text-sm font-semibold" style={{ color: '#5eead4' }}>
+    <div className="card-static" style={{ padding: '22px 26px', borderColor: 'rgba(24, 212, 167, 0.25)' }}>
+      <div className="flex items-center gap-2.5 mb-3">
+        <span className="w-2.5 h-2.5 rounded-full" style={{ background: '#18d4a7' }} />
+        <h3 className="text-[15px] font-semibold" style={{ color: '#5eead4' }}>
           Auto-Generated Postmortem
         </h3>
       </div>
@@ -31,8 +18,8 @@ export function PostmortemDisplay({ postmortem, generatedAt }: PostmortemDisplay
       </div>
 
       {generatedAt && (
-        <p className="text-[10px] font-mono mt-3" style={{ color: 'var(--text-muted)' }}>
-          Generated from incident evidence and team discussion • {new Date(generatedAt).toLocaleString()}
+        <p className="text-xs font-mono mt-3" style={{ color: 'var(--text-muted)' }}>
+          Generated {new Date(generatedAt).toLocaleString()}
         </p>
       )}
     </div>

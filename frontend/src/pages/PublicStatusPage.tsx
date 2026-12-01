@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { Footer } from '../components/Footer'
 
@@ -28,15 +28,14 @@ export function PublicStatusPage() {
         const res = await api.get(`/api/status/${id}`)
         setData(res.data)
       } catch {
-        // Use mock data for demo
         setData({
-          projectName: 'Engineering Intelligence Platform',
+          projectName: 'RADIX Engineering Platform',
           overallStatus: 'operational',
           services: [
-            { name: 'API Gateway', status: 'healthy', uptimePercent: 99.98 },
-            { name: 'Payment Service', status: 'healthy', uptimePercent: 99.95 },
-            { name: 'User Service', status: 'healthy', uptimePercent: 99.99 },
-            { name: 'Notification Service', status: 'healthy', uptimePercent: 99.90 },
+            { name: 'ecommerce-api', status: 'healthy', uptimePercent: 99.98 },
+            { name: 'auth-service', status: 'healthy', uptimePercent: 99.99 },
+            { name: 'payments', status: 'healthy', uptimePercent: 99.95 },
+            { name: 'search', status: 'healthy', uptimePercent: 99.94 },
           ],
           recentIncidents: [],
         })
@@ -48,11 +47,11 @@ export function PublicStatusPage() {
   }, [projectId])
 
   const getOverallBanner = () => {
-    if (!data) return { text: 'Loading...', color: 'var(--text-muted)', bg: 'var(--bg-surface)' }
+    if (!data) return { text: 'Loading...', color: 'var(--text-muted)', bg: 'var(--bg-card)' }
     const hasDown = data.services.some((s) => s.status === 'down')
     const hasDegraded = data.services.some((s) => s.status === 'degraded')
 
-    if (hasDown) return { text: 'Major Outage', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.08)' }
+    if (hasDown) return { text: 'Major Outage', color: '#f26d6d', bg: 'rgba(242, 109, 109, 0.08)' }
     if (hasDegraded) return { text: 'Partial Outage', color: '#eab308', bg: 'rgba(234, 179, 8, 0.08)' }
     return { text: 'All Systems Operational', color: '#22c55e', bg: 'rgba(34, 197, 94, 0.08)' }
   }
@@ -61,172 +60,143 @@ export function PublicStatusPage() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base)' }}>
-      {/* Simple top bar for status page */}
       <header
         style={{
           padding: '16px 5vw',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'space-between',
           borderBottom: '1px solid var(--border-subtle)',
           background: 'var(--bg-surface)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Link to="/" className="flex items-center gap-3 no-underline">
           <div
             style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: '50%',
-              border: '2px solid var(--accent)',
+              width: '32px',
+              height: '32px',
+              borderRadius: '10px',
+              background: 'var(--accent)',
+              color: '#0b0e14',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              fontWeight: 900,
             }}
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2.5">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-            </svg>
+            R
           </div>
-          <span style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-primary)' }}>
-            EIP<sup style={{ fontSize: '8px', marginLeft: '2px', opacity: 0.5 }}>®</sup>
+          <span className="font-extrabold text-base" style={{ color: 'var(--text-primary)' }}>
+            RADIX
           </span>
-          <span style={{ color: 'var(--text-muted)', fontSize: '14px', marginLeft: '8px' }}>
+          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
             System Status
           </span>
-        </div>
+        </Link>
+
+        <Link to="/dashboard" className="btn btn-secondary btn-sm">
+          Open Dashboard
+        </Link>
       </header>
 
       <main style={{ flex: 1, padding: '48px 5vw' }}>
-        <div style={{ maxWidth: '800px', margin: '0 auto' }} className="fade-in-up">
-          {/* Title */}
-          <h1 style={{ fontSize: '28px', fontWeight: 700, textAlign: 'center', marginBottom: '32px', color: 'var(--text-primary)' }}>
+        <div style={{ maxWidth: '880px', margin: '0 auto' }} className="fade-in-up">
+          <h1 className="text-3xl font-extrabold text-center mb-8" style={{ color: 'var(--text-primary)' }}>
             {data?.projectName || 'Status Page'}
           </h1>
 
-          {/* Overall status banner */}
+          {/* Overall Banner */}
           <div
+            className="rounded-2xl p-6 text-center mb-8"
             style={{
-              borderRadius: '12px',
-              padding: '24px',
-              textAlign: 'center',
-              marginBottom: '40px',
               background: banner.bg,
-              border: `1px solid ${banner.color}33`,
+              border: `1px solid ${banner.color}38`,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
-              <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: banner.color }} />
-              <span style={{ fontSize: '18px', fontWeight: 600, color: banner.color }}>
+            <div className="flex items-center justify-center gap-3">
+              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: banner.color }} />
+              <span className="text-lg font-bold" style={{ color: banner.color }}>
                 {banner.text}
               </span>
             </div>
           </div>
 
-          {/* Services list */}
+          {/* Services Grid */}
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="space-y-3">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="skeleton" style={{ height: '56px', width: '100%' }} />
+                <div key={i} className="skeleton h-16 w-full" />
               ))}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '48px' }}>
-              {data?.services.map((service) => (
-                <div
-                  key={service.name}
-                  className="card-static"
-                  style={{
-                    padding: '16px 20px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div className={`status-dot ${service.status === 'healthy' ? 'healthy' : service.status === 'degraded' ? 'degraded' : 'down'}`} />
-                    <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
-                      {service.name}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                      {service.uptimePercent.toFixed(2)}% uptime
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color:
-                          service.status === 'healthy'
-                            ? '#22c55e'
-                            : service.status === 'degraded'
-                            ? '#eab308'
-                            : '#ef4444',
-                      }}
-                    >
-                      {service.status === 'healthy' ? 'Operational' : service.status === 'degraded' ? 'Degraded' : 'Down'}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* No recent incidents */}
-          {data && data.recentIncidents.length === 0 && (
-            <div
-              className="card-static"
-              style={{ padding: '40px 24px', textAlign: 'center' }}
-            >
-              <div
-                style={{
-                  width: '48px',
-                  height: '48px',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 12px',
-                  background: 'rgba(34, 197, 94, 0.1)',
-                  border: '1px solid rgba(34, 197, 94, 0.2)',
-                }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
-              <p style={{ fontSize: '14px', fontWeight: 500, marginBottom: '4px', color: 'var(--text-primary)' }}>
-                No recent incidents
-              </p>
-              <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                All services have been running smoothly
-              </p>
-            </div>
-          )}
-
-          {/* Recent incidents list */}
-          {data && data.recentIncidents.length > 0 && (
-            <div>
-              <p className="section-label">Recent Incidents</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {data.recentIncidents.map((inc: any, i: number) => (
-                  <div key={i} className="card-static" style={{ padding: '16px 20px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {inc.serviceName}
-                      </span>
-                      <span className={`badge badge-${inc.status}`}>
-                        {inc.status}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
+              {data?.services.map((service) => {
+                const col =
+                  service.status === 'healthy' ? '#34d399' : service.status === 'degraded' ? '#eab308' : '#f26d6d'
+                return (
+                  <div
+                    key={service.name}
+                    className="card-static flex items-center justify-between"
+                    style={{
+                      padding: '18px 22px',
+                      borderColor: `${col}35`,
+                    }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`status-dot ${service.status}`} />
+                      <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {service.name}
                       </span>
                     </div>
-                    <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {inc.aiSummary?.substring(0, 100) || 'No details'}
-                    </p>
+                    <div className="text-right">
+                      <p className="text-xs font-semibold" style={{ color: col }}>
+                        {service.status === 'healthy'
+                          ? 'Operational'
+                          : service.status === 'degraded'
+                          ? 'Degraded'
+                          : 'Down'}
+                      </p>
+                      <p className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {service.uptimePercent.toFixed(2)}% uptime
+                      </p>
+                    </div>
                   </div>
-                ))}
-              </div>
+                )
+              })}
             </div>
+          )}
+
+          {/* Incidents */}
+          {data && data.recentIncidents.length === 0 ? (
+            <div className="card-static p-10 text-center">
+              <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
+                No recent incidents
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                All monitored services are running smoothly.
+              </p>
+            </div>
+          ) : (
+            data && (
+              <div>
+                <p className="section-label">Recent Incidents</p>
+                <div className="space-y-2.5">
+                  {data.recentIncidents.map((inc: any, i: number) => (
+                    <div key={i} className="card-static p-4">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {inc.serviceName}
+                        </span>
+                        <span className={`badge badge-${inc.status}`}>{inc.status}</span>
+                      </div>
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {inc.aiSummary?.substring(0, 120) || 'No details'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
           )}
         </div>
       </main>

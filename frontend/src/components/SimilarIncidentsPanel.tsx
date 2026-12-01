@@ -1,84 +1,59 @@
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 interface SimilarIncident {
   id: string
   serviceName: string
+  title?: string
   aiSummary?: string
   confidence: string
   status: string
   resolvedAt?: string
-  durationMinutes?: number
+  durationMinutes?: number | null
 }
 
 interface SimilarIncidentsPanelProps {
   incidents: SimilarIncident[]
 }
 
-function timeAgo(dateStr: string): string {
-  const now = Date.now()
-  const date = new Date(dateStr).getTime()
-  const diff = Math.floor((now - date) / 1000)
-
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  return `${Math.floor(diff / 86400)}d ago`
-}
-
 export function SimilarIncidentsPanel({ incidents }: SimilarIncidentsPanelProps) {
-  if (!incidents || incidents.length === 0) return null
+  const navigate = useNavigate()
 
   return (
-    <div
-      className="callout rounded-lg p-5"
-      style={{
-        background: 'rgba(234, 179, 8, 0.04)',
-        borderLeftColor: '#eab308',
-        borderLeftWidth: '3px',
-      }}
-    >
-      <div className="flex items-center gap-2 mb-4">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-        <h3 className="text-sm font-semibold" style={{ color: '#facc15' }}>
-          {incidents.length} Similar Resolved Incident{incidents.length !== 1 ? 's' : ''}
-        </h3>
-      </div>
+    <div className="card-static" style={{ padding: '22px 24px' }}>
+      <h3 className="text-[15px] font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>
+        Similar resolved incidents
+      </h3>
 
-      <div className="space-y-3">
-        {incidents.map((inc) => (
-          <div
-            key={inc.id}
-            className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border-subtle)] last:border-b-0 last:pb-0"
-          >
-            <div className="min-w-0 flex-1">
-              <Link
-                to={`/incidents/${inc.id}`}
-                className="text-sm font-semibold hover:underline"
-                style={{ color: 'var(--accent)' }}
-              >
-                {inc.serviceName}
-              </Link>
-              {inc.aiSummary && (
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {inc.aiSummary.substring(0, 100)}...
+      {!incidents || incidents.length === 0 ? (
+        <p className="text-xs py-2" style={{ color: 'var(--text-muted)' }}>
+          No similar resolved incidents found yet for this service.
+        </p>
+      ) : (
+        <div className="divide-y divide-white/[0.06]">
+          {incidents.map((inc) => (
+            <button
+              key={inc.id}
+              type="button"
+              onClick={() => navigate(`/incidents/${inc.id}`)}
+              className="w-full text-left flex items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1 transition-colors hover:bg-white/[0.03] rounded-lg px-1 cursor-pointer bg-transparent border-0"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                  {inc.serviceName}
                 </p>
-              )}
-            </div>
-            <div className="text-right flex-shrink-0">
-              <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                {inc.resolvedAt ? `Resolved ${timeAgo(inc.resolvedAt)}` : 'Resolved'}
-              </p>
-              {inc.durationMinutes !== undefined && (
-                <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                  {inc.durationMinutes} min
+                <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                  {inc.title || inc.aiSummary || 'Resolved incident'}
                 </p>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+              </div>
+              <span className="text-xs font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
+                {inc.durationMinutes !== undefined && inc.durationMinutes !== null
+                  ? `${inc.durationMinutes} min`
+                  : 'Resolved'}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

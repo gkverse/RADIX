@@ -1,150 +1,329 @@
-import { useState } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useProjects } from '../hooks/useProjects'
-import { useIncidents } from '../hooks/useIncidents'
+import { useIncidents, type Incident } from '../hooks/useIncidents'
 import { useRealtimeUpdates } from '../hooks/useRealtimeUpdates'
+import { metricsAPI } from '../lib/api'
+import { SAMPLE_INCIDENTS, SAMPLE_SERVICES, type ServiceMetricSummary } from '../lib/sampleData'
 import { DashboardLayout } from '../components/DashboardLayout'
+import { ArcGauge } from '../components/ArcGauge'
+import { CorrelationFlowCard } from '../components/CorrelationFlowCard'
 import { ServiceHealthCard } from '../components/ServiceHealthCard'
+import { ErrorRateBars } from '../components/ErrorRateBars'
 import { IncidentFeedItem } from '../components/IncidentFeedItem'
-import { MetricsChart } from '../components/MetricsChart'
-import { ServiceTopology } from '../components/ServiceTopology'
 import { LoadingSkeleton } from '../components/LoadingSkeleton'
 
 export function Dashboard() {
   const { projects } = useProjects()
-  const { incidents, loading: incidentsLoading, setIncidents } = useIncidents()
-  const navigate = useNavigate()
-  const [metricsData, setMetricsData] = useState<any[]>([
-    { timestamp: new Date(Date.now() - 60000).toISOString(), errorRate: 0.5, responseTime: 120, cpu: 25, dbLatency: 45 },
-    { timestamp: new Date(Date.now() - 50000).toISOString(), errorRate: 0.6, responseTime: 125, cpu: 26, dbLatency: 47 },
-    { timestamp: new Date(Date.now() - 40000).toISOString(), errorRate: 0.7, responseTime: 130, cpu: 27, dbLatency: 50 },
-    { timestamp: new Date(Date.now() - 30000).toISOString(), errorRate: 0.8, responseTime: 135, cpu: 28, dbLatency: 52 },
-    { timestamp: new Date(Date.now() - 20000).toISOString(), errorRate: 0.9, responseTime: 140, cpu: 29, dbLatency: 55 },
-    { timestamp: new Date().toISOString(), errorRate: 1.0, responseTime: 145, cpu: 30, dbLatency: 57 },
-  ])
-
   const selectedProject = projects[0]
+  const { incidents: liveIncidents, loading: incidentsLoading, setIncidents } = useIncidents(selectedProject?.id)
+  const navigate = useNavigate()
 
+  const [searchQuery, setSearchQuery] = useState('')
+  const [liveMetrics, setLiveMetrics] = useState<any[]>([])
+  const [selectedServiceName, setSelectedServiceName] = useState<string>('ecommerce-api')
+
+  // Fetch initial real metrics if available
+  useEffect(() => {
+    metricsAPI
+      .latest()
+      .then((res) => {
+        const recent = res.data?.recent || []
+        if (Array.isArray(recent) && recent.length > 0) {
+          setLiveMetrics(recent)
+        }
+      })
+      .catch(() => {
+        // Offline or unauthenticated fallback uses preview telemetry
+      })
+  }, [])
+
+  // Subscribe to real-time updates
   useRealtimeUpdates(selectedProject?.id, {
     onIncidentNew: (incident) => {
-      setIncidents([incident, ...incidents])
+      setIncidents((prev) => [incident, ...prev])
     },
-    onMetricsUpdate: (metrics) => {
-      setMetricsData([...metricsData.slice(-5), {
-        timestamp: new Date().toISOString(),
-        errorRate: metrics.errorRate,
-        responseTime: metrics.responseTime,
-        cpu: metrics.cpu,
-        dbLatency: metrics.dbLatency,
-      }])
+    onMetricsUpdate: (metric) => {
+      setLiveMetrics((prev) => [metric, ...prev].slice(0, 60))
     },
   })
 
-  const services = [
-    { name: 'API Gateway', errorRate: 0.5, responseTime: 120, cpu: 25, dbLatency: 40 },
-    { name: 'Payment Service', errorRate: 1.2, responseTime: 180, cpu: 35, dbLatency: 65 },
-    { name: 'User Service', errorRate: 0.1, responseTime: 45, cpu: 15, dbLatency: 12 },
-    { name: 'Notification Service', errorRate: 0.3, responseTime: 90, cpu: 20, dbLatency: 28 },
-  ]
+  // Determine whether we have real incidents / metrics or show design preview data
+  const usingPreviewIncidents = !incidentsLoading && liveIncidents.length === 0
+  const incidents: Incident[] = usingPreviewIncidents ? SAMPLE_INCIDENTS : liveIncidents
+
+  // Build service summaries from live metrics if present, else SAMPLE_SERVICES
+  const services: ServiceMetricSummary[] = useMemo(() => {
+    if (liveMetrics.length === 0) {
+      return SAMPLE_SERVICES
+    }
+
+    const grouped = new Map<string, any[]>()
+    for (const m of liveMetrics) {
+      const name = m.serviceName || 'default'
+      if (!grouped.has(name)) grouped.set(name, [])
+      grouped.get(name)!.push(m)
+    }
+
+    const built: ServiceMetricSummary[] = []
+    grouped.forEach((rows, name) => {
+      const latest = rows[0]
+      const err = Number(latest.errorRate ?? 0)
+      const resp = Number(latest.responseTime ?? 120)
+      const db = Number(latest.dbLatency ?? 45)
+      const cpu = Number(latest.cpu ?? 30)
+      const status: 'healthy' | 'degraded' | 'down' =
+        err > 20 ? 'down' : err > 5 ? 'degraded' : 'healthy'
+      const readings = rows
+        .slice(0, 12)
+        .reverse()
+        .map((r) => Number(r.errorRate ?? 0))
+      while (readings.length < 12) readings.unshift(readings[0] ?? 0.5)
+
+      built.push({
+        name,
+        status,
+        errorRate: err,
+        responseTime: resp,
+        dbLatency: db,
+        dbBaseline: 45,
+        errorThreshold: 4.0,
+        cpu,
+        readings,
+      })
+    })
+
+    return built.slice(0, 4)
+  }, [liveMetrics])
+
+  // Filter by search query
+  const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return services
+    const matches = services.filter((s) => s.name.toLowerCase().includes(q))
+    return matches.length > 0 ? matches : services
+  }, [services, searchQuery])
+
+  const filteredIncidents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return incidents
+    return incidents.filter(
+      (inc) =>
+        inc.serviceName?.toLowerCase().includes(q) ||
+        inc.title?.toLowerCase().includes(q) ||
+        inc.aiSummary?.toLowerCase().includes(q) ||
+        JSON.stringify(inc.evidence || {}).toLowerCase().includes(q)
+    )
+  }, [incidents, searchQuery])
+
+  const activeService =
+    services.find((s) => s.name === selectedServiceName) || services[0] || SAMPLE_SERVICES[0]
+
+  const featuredIncident =
+    filteredIncidents.find((i) => i.status === 'open') ||
+    filteredIncidents[0] ||
+    SAMPLE_INCIDENTS[0]
+
+  const downCount = services.filter((s) => s.status === 'down').length
+  const healthyCount = services.filter((s) => s.status === 'healthy').length
+  const openIncidents = incidents.filter((i) => i.status !== 'resolved')
+
+  const dbMultiplier = activeService.dbBaseline > 0
+    ? (activeService.dbLatency / activeService.dbBaseline).toFixed(1)
+    : '1.0'
+
+  const errorGaugePct = Math.min(100, Math.max(6, (activeService.errorRate / 50) * 100))
+  const dbGaugePct = Math.min(100, Math.max(8, (activeService.dbLatency / 1000) * 100))
+
+  const notifications = openIncidents.map((inc) => ({
+    id: inc.id,
+    serviceName: inc.serviceName,
+    status: inc.status,
+    time: new Date(inc.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+  }))
 
   return (
-    <DashboardLayout projectName={selectedProject?.name || 'Loading...'}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-        {/* Page Header */}
-        <div className="fade-in-up">
-          <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>
-            Dashboard
-          </h1>
-          <p style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
-            Monitor service health and active incidents in real-time
-          </p>
-        </div>
-
-        {/* Service Health Cards */}
-        <section className="fade-in-up">
-          <p className="section-label">Service Health</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-            {services.map((service) => (
-              <ServiceHealthCard
-                key={service.name}
-                serviceName={service.name}
-                errorRate={service.errorRate}
-                responseTime={service.responseTime}
-                cpu={service.cpu}
-                lastUpdated="now"
-              />
-            ))}
-          </div>
-        </section>
-
-        {/* Metrics Chart */}
-        <section className="fade-in-up">
-          <p className="section-label">Metrics Overview</p>
-          <div className="card-static" style={{ padding: '20px' }}>
-            <MetricsChart data={metricsData} />
-          </div>
-        </section>
-
-        {/* 3D Topology */}
-        <section className="fade-in-up">
-          <p className="section-label">Service Topology</p>
-          <div className="card-static" style={{ height: '340px', padding: 0, overflow: 'hidden' }}>
-            <ServiceTopology services={services} />
-          </div>
-        </section>
-
-        {/* Incident Feed */}
-        <section className="fade-in-up">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <p className="section-label" style={{ marginBottom: 0 }}>Live Incident Feed</p>
-            <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-              {incidents.length} incident{incidents.length !== 1 ? 's' : ''}
-            </span>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {incidentsLoading ? (
-              <LoadingSkeleton type="incident" count={3} />
-            ) : incidents.length > 0 ? (
-              incidents.map((incident, index) => (
-                <div
-                  key={incident.id}
-                  className={index === 0 ? 'incident-new' : 'fade-in'}
-                >
-                  <IncidentFeedItem
-                    serviceName={incident.serviceName}
-                    aiSummary={incident.aiSummary}
-                    confidence={incident.confidence}
-                    status={incident.status}
-                    createdAt={incident.createdAt}
-                    onClick={() => navigate(`/incidents/${incident.id}`)}
-                  />
-                </div>
-              ))
-            ) : (
-              <div
-                className="card-static"
-                style={{ textAlign: 'center', padding: '48px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}
-              >
-                <div
+    <DashboardLayout
+      projectName={selectedProject?.name}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      openIncidentsCount={openIncidents.length}
+      recentNotifications={notifications}
+    >
+      <div className="flex flex-col gap-6 fade-in-up">
+        {/* Main Bento Grid matching RADIX desktop layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] xl:grid-cols-[348px_1fr] gap-5 items-stretch">
+          {/* LEFT COLUMN: System Status + Error Rate Gauge + DB Latency Gauge */}
+          <div className="flex flex-col gap-5">
+            {/* System Status Card */}
+            <div className="card-static" style={{ padding: '22px 24px' }}>
+              <div className="flex items-center justify-between gap-2 mb-6">
+                <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  System status
+                </h2>
+                <span
+                  className="px-3 py-1 rounded-full text-xs font-semibold"
                   style={{
-                    width: '48px',
-                    height: '48px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: 'rgba(34, 197, 94, 0.1)',
-                    border: '1px solid rgba(34, 197, 94, 0.2)',
+                    background: downCount > 0 ? 'rgba(242, 109, 109, 0.14)' : 'rgba(34, 197, 94, 0.14)',
+                    color: downCount > 0 ? '#f88383' : '#4ade80',
                   }}
                 >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                </div>
-                <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>All clear</p>
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>No incidents detected — your services are healthy</p>
+                  {downCount > 0
+                    ? `${downCount} service${downCount > 1 ? 's' : ''} down`
+                    : 'All operational'}
+                </span>
               </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight" style={{ color: '#f8fafc' }}>
+                    {services.length}
+                  </p>
+                  <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                    Services
+                  </p>
+                </div>
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight" style={{ color: '#22c55e' }}>
+                    {healthyCount}
+                  </p>
+                  <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                    Healthy
+                  </p>
+                </div>
+                <div>
+                  <p className="text-3xl font-extrabold tracking-tight" style={{ color: 'var(--accent)' }}>
+                    {openIncidents.length}
+                  </p>
+                  <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                    Open incident
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Error Rate Arc Gauge */}
+            <ArcGauge
+              title="Error rate"
+              serviceName={activeService.name}
+              valueDisplay={`${activeService.errorRate.toFixed(1)}%`}
+              percentage={errorGaugePct}
+              color={
+                activeService.status === 'down'
+                  ? '#f26d6d'
+                  : activeService.status === 'degraded'
+                  ? '#eab308'
+                  : '#22c55e'
+              }
+              badgeText={
+                activeService.status === 'down'
+                  ? 'Down'
+                  : activeService.status === 'degraded'
+                  ? 'Degraded'
+                  : 'Healthy'
+              }
+              badgeBg={
+                activeService.status === 'down'
+                  ? 'rgba(242, 109, 109, 0.16)'
+                  : activeService.status === 'degraded'
+                  ? 'rgba(234, 179, 8, 0.16)'
+                  : 'rgba(34, 197, 94, 0.16)'
+              }
+              badgeColor={
+                activeService.status === 'down'
+                  ? '#f88383'
+                  : activeService.status === 'degraded'
+                  ? '#facc15'
+                  : '#4ade80'
+              }
+              subtitle={`Threshold ${activeService.errorThreshold.toFixed(1)}% (mean + 2σ)`}
+            />
+
+            {/* DB Latency Arc Gauge */}
+            <ArcGauge
+              title="DB latency"
+              serviceName={activeService.name}
+              valueDisplay={`${Math.round(activeService.dbLatency)}ms`}
+              percentage={dbGaugePct}
+              color="#ff8524"
+              badgeText={`${dbMultiplier}× baseline`}
+              badgeBg="rgba(255, 133, 36, 0.16)"
+              badgeColor="#ff9f4d"
+              subtitle={`Baseline ${activeService.dbBaseline} ms`}
+            />
+          </div>
+
+          {/* RIGHT COLUMN: Live Incident Flow Card + (2x2 Service Cards + 12-reading Bar Chart) */}
+          <div className="flex flex-col gap-5">
+            {incidentsLoading ? (
+              <div className="card-static p-6">
+                <LoadingSkeleton type="incident" count={1} />
+              </div>
+            ) : (
+              <CorrelationFlowCard incident={featuredIncident} />
             )}
+
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_1.1fr] gap-5 flex-1">
+              {/* 2x2 Service Status Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {filteredServices.slice(0, 4).map((svc) => (
+                  <ServiceHealthCard
+                    key={svc.name}
+                    serviceName={svc.name}
+                    errorRate={svc.errorRate}
+                    responseTime={svc.responseTime}
+                    status={svc.status}
+                    selected={activeService.name === svc.name}
+                    onClick={() => setSelectedServiceName(svc.name)}
+                    compact
+                  />
+                ))}
+              </div>
+
+              {/* Error Rate Last 12 Readings */}
+              <ErrorRateBars
+                readings={activeService.readings}
+                serviceName={activeService.name}
+                threshold={activeService.errorThreshold}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Caption */}
+        <p className="text-center text-xs py-1" style={{ color: 'var(--text-muted)' }}>
+          {usingPreviewIncidents
+            ? 'Sample data for design preview · Rule-based correlation, not ML'
+            : 'Live project telemetry · Rule-based correlation, not ML'}
+        </p>
+
+        {/* Below-the-fold Recent Incidents Feed for quick triage */}
+        <section className="pt-2">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+              Recent Incidents ({filteredIncidents.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/incidents')}
+              className="text-xs font-semibold cursor-pointer bg-transparent border-0"
+              style={{ color: 'var(--accent)' }}
+            >
+              View all incidents →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredIncidents.slice(0, 4).map((incident) => (
+              <IncidentFeedItem
+                key={incident.id}
+                serviceName={incident.serviceName}
+                aiSummary={incident.aiSummary || incident.title}
+                confidence={incident.confidence}
+                status={incident.status}
+                createdAt={incident.createdAt}
+                onClick={() => navigate(`/incidents/${incident.id}`)}
+              />
+            ))}
           </div>
         </section>
       </div>

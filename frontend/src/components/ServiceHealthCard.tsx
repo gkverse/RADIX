@@ -2,79 +2,126 @@ interface ServiceHealthCardProps {
   serviceName: string
   errorRate: number
   responseTime: number
-  cpu: number
-  lastUpdated: string
+  cpu?: number
+  status?: 'healthy' | 'degraded' | 'down'
+  selected?: boolean
+  onClick?: () => void
+  compact?: boolean
 }
 
-export function ServiceHealthCard({ serviceName, errorRate, responseTime, cpu, lastUpdated }: ServiceHealthCardProps) {
-  const status = errorRate > 20 ? 'down' : errorRate > 5 ? 'degraded' : 'healthy'
-  const statusLabel = status === 'down' ? 'Down' : status === 'degraded' ? 'Degraded' : 'Healthy'
+export function ServiceHealthCard({
+  serviceName,
+  errorRate,
+  responseTime,
+  cpu,
+  status: explicitStatus,
+  selected = false,
+  onClick,
+  compact = true,
+}: ServiceHealthCardProps) {
+  const status = explicitStatus || (errorRate > 20 ? 'down' : errorRate > 5 ? 'degraded' : 'healthy')
+
+  const palette = {
+    down: {
+      bg: 'linear-gradient(145deg, rgba(242, 109, 109, 0.08) 0%, rgba(20, 25, 35, 0.95) 100%)',
+      border: selected ? 'rgba(242, 109, 109, 0.65)' : 'rgba(242, 109, 109, 0.24)',
+      text: '#f26d6d',
+      label: 'Down',
+    },
+    degraded: {
+      bg: 'linear-gradient(145deg, rgba(234, 179, 8, 0.08) 0%, rgba(20, 25, 35, 0.95) 100%)',
+      border: selected ? 'rgba(234, 179, 8, 0.65)' : 'rgba(234, 179, 8, 0.24)',
+      text: '#eab308',
+      label: 'Degraded',
+    },
+    healthy: {
+      bg: 'linear-gradient(145deg, rgba(34, 197, 94, 0.07) 0%, rgba(20, 25, 35, 0.95) 100%)',
+      border: selected ? 'rgba(34, 197, 94, 0.65)' : 'rgba(34, 197, 94, 0.22)',
+      text: '#34d399',
+      label: 'Healthy',
+    },
+  }[status]
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-full text-left rounded-2xl transition-all cursor-pointer"
+        style={{
+          padding: '20px 22px',
+          background: palette.bg,
+          border: `1px solid ${palette.border}`,
+          boxShadow: selected ? `0 0 0 1px ${palette.border}` : 'none',
+        }}
+      >
+        <p className="text-[15px] font-bold truncate" style={{ color: '#f8fafc' }}>
+          {serviceName}
+        </p>
+        <p className="text-xs font-semibold mt-1" style={{ color: palette.text }}>
+          {palette.label}
+        </p>
+        <p className="text-xs font-mono mt-4" style={{ color: 'var(--text-secondary)' }}>
+          {errorRate.toFixed(1)}% · {Math.round(responseTime)} ms
+        </p>
+      </button>
+    )
+  }
 
   return (
-    <div className="card p-5 cursor-default">
-      {/* Header row */}
+    <div
+      onClick={onClick}
+      className="rounded-2xl transition-all"
+      style={{
+        padding: '22px 24px',
+        background: palette.bg,
+        border: `1px solid ${palette.border}`,
+        cursor: onClick ? 'pointer' : 'default',
+      }}
+    >
       <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className={`status-dot ${status}`} />
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+          <h3 className="text-base font-bold truncate" style={{ color: 'var(--text-primary)' }}>
             {serviceName}
           </h3>
         </div>
         <span
-          className="text-[10px] font-mono px-2 py-0.5 rounded-full"
+          className="text-xs font-semibold px-2.5 py-1 rounded-full"
           style={{
-            background:
-              status === 'healthy' ? 'rgba(34, 197, 94, 0.1)'
-                : status === 'degraded' ? 'rgba(234, 179, 8, 0.1)'
-                : 'rgba(239, 68, 68, 0.1)',
-            color:
-              status === 'healthy' ? '#4ade80'
-                : status === 'degraded' ? '#facc15'
-                : '#f87171',
-            border: `1px solid ${
-              status === 'healthy' ? 'rgba(34, 197, 94, 0.2)'
-                : status === 'degraded' ? 'rgba(234, 179, 8, 0.2)'
-                : 'rgba(239, 68, 68, 0.2)'
-            }`,
+            background: `${palette.text}1f`,
+            color: palette.text,
           }}
         >
-          {statusLabel}
+          {palette.label}
         </span>
       </div>
 
-      {/* Metrics */}
       <div className="grid grid-cols-3 gap-3">
         <div>
-          <p className="text-[10px] font-mono uppercase tracking-wider mb-0.5" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>
             Error Rate
           </p>
-          <p className="text-base font-bold" style={{ color: errorRate > 5 ? '#f87171' : 'var(--text-primary)' }}>
+          <p className="text-lg font-bold font-mono" style={{ color: errorRate > 5 ? '#f26d6d' : 'var(--text-primary)' }}>
             {errorRate.toFixed(1)}%
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-mono uppercase tracking-wider mb-0.5" style={{ color: 'var(--text-muted)' }}>
-            Response
+          <p className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>
+            Latency
           </p>
-          <p className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-            {responseTime}ms
+          <p className="text-lg font-bold font-mono" style={{ color: 'var(--text-primary)' }}>
+            {Math.round(responseTime)}ms
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-mono uppercase tracking-wider mb-0.5" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>
             CPU
           </p>
-          <p className="text-base font-bold" style={{ color: cpu > 80 ? '#f87171' : 'var(--text-primary)' }}>
-            {cpu}%
+          <p className="text-lg font-bold font-mono" style={{ color: (cpu ?? 0) > 80 ? '#f26d6d' : 'var(--text-primary)' }}>
+            {cpu ?? 25}%
           </p>
         </div>
-      </div>
-
-      {/* Footer */}
-      <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
-        <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-          Updated {lastUpdated}
-        </p>
       </div>
     </div>
   )

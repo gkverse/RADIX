@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { projectsAPI } from '../lib/api'
 
-interface Project {
+export interface Project {
   id: string
   name: string
   repoName?: string
@@ -13,20 +13,23 @@ export function useProjects() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    const fetchProjects = async () => {
-      try {
-        const res = await projectsAPI.list()
-        setProjects(res.data)
-      } catch (err: any) {
-        setError(err.message)
-      } finally {
-        setLoading(false)
-      }
+  const refetch = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await projectsAPI.list()
+      const list = Array.isArray(res.data) ? res.data : res.data?.projects || []
+      setProjects(list)
+      setError('')
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch projects')
+    } finally {
+      setLoading(false)
     }
-
-    fetchProjects()
   }, [])
 
-  return { projects, loading, error }
+  useEffect(() => {
+    refetch()
+  }, [refetch])
+
+  return { projects, loading, error, refetch }
 }

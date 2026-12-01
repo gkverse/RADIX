@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { authAPI } from '../lib/api'
+import { useAuth } from '../hooks/useAuth'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const { setSession } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -16,8 +18,8 @@ export function LoginPage() {
 
     try {
       const res = await authAPI.login(email, password)
-      const { token } = res.data
-      localStorage.setItem('authToken', token)
+      const { token, user } = res.data
+      setSession(token, user)
       navigate('/dashboard')
     } catch (err: any) {
       if (err.response?.status === 429) {
@@ -35,29 +37,32 @@ export function LoginPage() {
       className="min-h-screen flex items-center justify-center px-4"
       style={{ background: 'var(--bg-base)' }}
     >
-      {/* Background glow */}
       <div
         className="fixed inset-0 pointer-events-none"
         style={{
-          background: 'radial-gradient(ellipse 50% 50% at 50% 40%, rgba(232, 101, 26, 0.06) 0%, transparent 70%)',
+          background: 'radial-gradient(ellipse 50% 45% at 50% 30%, rgba(255, 122, 26, 0.08) 0%, transparent 70%)',
         }}
       />
 
       <div className="w-full max-w-md relative z-10 fade-in-up">
-        {/* Logo */}
-        <div className="flex items-center justify-center gap-2.5 mb-8">
-          <div className="w-10 h-10 rounded-full border-2 border-accent flex items-center justify-center">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-accent">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-            </svg>
+        <div className="flex items-center justify-center gap-3 mb-8">
+          <div
+            className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-xl"
+            style={{ background: 'var(--accent)', color: '#0b0e14' }}
+          >
+            R
           </div>
-          <span className="font-bold text-lg" style={{ color: 'var(--text-primary)' }}>
-            EIP<sup className="text-[8px] ml-0.5 opacity-50">®</sup>
-          </span>
+          <div>
+            <span className="font-extrabold text-xl tracking-tight block leading-none" style={{ color: 'var(--text-primary)' }}>
+              RADIX
+            </span>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Root cause, not just alerts
+            </span>
+          </div>
         </div>
 
-        {/* Card */}
-        <div className="card-static p-8" style={{ background: 'var(--bg-surface)' }}>
+        <div className="card-static p-8">
           <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
             Welcome back
           </h1>
@@ -67,13 +72,13 @@ export function LoginPage() {
 
           {error && (
             <div className="callout callout-danger mb-5 p-3">
-              <p className="text-sm" style={{ color: '#f87171' }}>{error}</p>
+              <p className="text-sm" style={{ color: '#f88383' }}>{error}</p>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 Email
               </label>
               <input
@@ -88,7 +93,7 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 Password
               </label>
               <input
@@ -109,30 +114,17 @@ export function LoginPage() {
               className="btn btn-primary w-full mt-2"
               style={{ opacity: loading ? 0.6 : 1 }}
             >
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <svg className="w-4 h-4" style={{ animation: 'spin 1s linear infinite' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M21 12a9 9 0 11-6.219-8.56" />
-                  </svg>
-                  Signing in...
-                </span>
-              ) : (
-                'Sign in'
-              )}
+              {loading ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
 
           <p className="mt-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>
-            Don't have an account?{' '}
-            <Link to="/register" className="font-medium hover:underline" style={{ color: 'var(--accent)' }}>
+            Don&apos;t have an account?{' '}
+            <Link to="/register" className="font-semibold hover:underline" style={{ color: 'var(--accent)' }}>
               Create one
             </Link>
           </p>
         </div>
-
-        <p className="mt-6 text-center text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-          Engineering Intelligence Platform v2.0
-        </p>
       </div>
     </div>
   )

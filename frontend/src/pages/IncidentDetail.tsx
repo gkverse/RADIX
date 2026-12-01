@@ -1,20 +1,33 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
-import { incidentsAPI, api } from '../lib/api'
+import { incidentsAPI } from '../lib/api'
 import { useSocket } from '../hooks/useSocket'
+import { useAuth } from '../hooks/useAuth'
+import { SAMPLE_INCIDENTS, SAMPLE_COMMENTS, SAMPLE_SIMILAR } from '../lib/sampleData'
 import { DashboardLayout } from '../components/DashboardLayout'
 import { ConfidenceBadge } from '../components/ConfidenceBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { EvidenceList } from '../components/EvidenceList'
-import { IncidentTimeline } from '../components/IncidentTimeline'
 import { PostmortemDisplay } from '../components/PostmortemDisplay'
 import { SimilarIncidentsPanel } from '../components/SimilarIncidentsPanel'
 import { LoadingSkeleton } from '../components/LoadingSkeleton'
+
+function getDurationLabel(createdAt?: string, resolvedAt?: string | null): string {
+  if (!createdAt) return '4 min'
+  const start = new Date(createdAt).getTime()
+  const end = resolvedAt ? new Date(resolvedAt).getTime() : Date.now()
+  const mins = Math.max(1, Math.round((end - start) / 60000))
+  if (mins < 60) return `${mins} min`
+  const hrs = Math.floor(mins / 60)
+  return `${hrs}h ${mins % 60}m`
+}
 
 export function IncidentDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const socket = useSocket()
+  const { user } = useAuth()
+
   const [incident, setIncident] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -22,65 +35,107 @@ export function IncidentDetail() {
   const [submitting, setSubmitting] = useState(false)
   const [comments, setComments] = useState<any[]>([])
   const [similar, setSimilar] = useState<any[]>([])
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false)
+  const [feedbackChoice, setFeedbackChoice] = useState<'up' | 'down' | null>(null)
+
+  const isPreview = id?.startsWith('preview-')
 
   useEffect(() => {
-    const fetchIncident = async () => {
+    if (!id) return
+    setLoading(true)
+    setError('')
+
+    if (isPreview) {
+      const found = SAMPLE_INCIDENTS.find((item) => item.id === id) || SAMPLE_INCIDENTS[0]
+      setIncident(found)
+      setComments(SAMPLE_COMMENTS)
+      setSimilar(SAMPLE_SIMILAR.filter((s) => s.id !== found.id))
+      setFeedbackChoice(null)
+      setLoading(false)
+      return
+    }
+
+    const fetchAll = async () => {
       try {
-        const res = await incidentsAPI.get(id!)
-        setIncident(res.data)
-        setComments(res.data.comments || [])
+        const [incRes, commentsRes, similarRes] = await Promise.all([
+          incidentsAPI.get(id),
+          incidentsAPI.getComments(id).catch(() => ({ data: { comments: [] } })),
+          incidentsAPI.getSimilar(id).catch(() => ({ data: { similar: [] } })),
+        ])
+
+        const incData = incRes.data?.incident || incRes.data
+        setIncident(incData)
+        if (incData?.summaryAccurate === 'up' || incData?.summaryAccurate === 'down') {
+          setFeedbackChoice(incData.summaryAccurate)
+        }
+        setComments(commentsRes.data?.comments || incData?.comments || [])
+        setSimilar(similarRes.data?.similar || similarRes.data?.incidents || [])
       } catch (err: any) {
-        setError(err.message)
+        setError(err.response?.data?.error || err.message || 'Failed to load incident')
       } finally {
         setLoading(false)
       }
     }
 
-    const fetchSimilar = async () => {
-      try {
-        const res = await api.get(`/api/incidents/${id}/similar`)
-        setSimilar(res.data.incidents || [])
-      } catch {
-        // Similar incidents are optional
-      }
-    }
+    fetchAll()
+  }, [id, isPreview])
 
-    if (id) {
-      fetchIncident()
-      fetchSimilar()
-    }
-  }, [id])
-
-  // Listen for real-time comments
+  // Real-time comments & status updates via Socket.IO
   useEffect(() => {
-    if (!socket || !id) return
+    if (!socket || !id || isPreview) return
 
-    socket.on('comment:new', (data) => {
+    const onCommentNew = (data: any) => {
       if (data.incidentId === id) {
-        setComments((prev) => [...prev, data])
+        const incoming = data.comment || data
+        setComments((prev) => {
+          if (incoming.id && prev.some((c) => c.id === incoming.id)) return prev
+          return [...prev, incoming]
+        })
       }
-    })
+    }
 
-    socket.on('incident:updated', (data) => {
+    const onIncidentUpdated = (data: any) => {
       if (data.incidentId === id) {
         setIncident((prev: any) => ({ ...prev, ...data }))
       }
-    })
+    }
+
+    socket.on('comment:new', onCommentNew)
+    socket.on('incident:updated', onIncidentUpdated)
 
     return () => {
-      socket.off('comment:new')
-      socket.off('incident:updated')
+      socket.off('comment:new', onCommentNew)
+      socket.off('incident:updated', onIncidentUpdated)
     }
-  }, [socket, id])
+  }, [socket, id, isPreview])
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!comment.trim() || !id) return
 
+    if (isPreview) {
+      setComments((prev) => [
+        ...prev,
+        {
+          id: `preview-c-${Date.now()}`,
+          userName: user?.name || 'Garv',
+          message: comment.trim(),
+          createdAt: new Date().toISOString(),
+        },
+      ])
+      setComment('')
+      return
+    }
+
     setSubmitting(true)
     try {
-      await incidentsAPI.addComment(id, comment)
+      const res = await incidentsAPI.addComment(id, comment.trim())
+      const created = res.data?.comment
+      if (created) {
+        setComments((prev) => {
+          if (prev.some((c) => c.id === created.id)) return prev
+          return [...prev, created]
+        })
+      }
       setComment('')
     } catch {
       alert('Failed to add comment')
@@ -89,73 +144,47 @@ export function IncidentDetail() {
     }
   }
 
-  const handleStatusChange = async (newStatus: string) => {
-    if (!id) return
+  const handleStatusChange = async (newStatus: 'open' | 'investigating' | 'resolved') => {
+    if (!id || !incident) return
+
+    if (isPreview) {
+      setIncident({
+        ...incident,
+        status: newStatus,
+        resolvedAt: newStatus === 'resolved' ? new Date().toISOString() : null,
+      })
+      return
+    }
+
     try {
-      await incidentsAPI.updateStatus(id, newStatus as any)
-      setIncident({ ...incident, status: newStatus })
+      const res = await incidentsAPI.updateStatus(id, newStatus)
+      const updated = res.data?.incident
+      setIncident((prev: any) => ({
+        ...prev,
+        status: updated?.status || newStatus,
+        resolvedAt: updated?.resolvedAt ?? (newStatus === 'resolved' ? new Date().toISOString() : null),
+      }))
     } catch {
       alert('Failed to update status')
     }
   }
 
   const handleFeedback = async (accurate: boolean) => {
-    if (!id || feedbackSubmitted) return
+    if (!id) return
+    const nextChoice = accurate ? 'up' : 'down'
+    setFeedbackChoice(nextChoice)
+    if (isPreview) return
     try {
-      await api.post(`/api/incidents/${id}/feedback`, { accurate })
-      setFeedbackSubmitted(true)
+      await incidentsAPI.submitFeedback(id, accurate)
     } catch {
-      // Feedback is optional
+      // Optional
     }
-  }
-
-  // Build timeline events from evidence
-  const buildTimeline = () => {
-    if (!incident?.evidence) return []
-    const events: any[] = []
-
-    if (incident.evidence.recentDeploy) {
-      events.push({
-        icon: '🚀',
-        label: 'Deploy',
-        detail: incident.evidence.recentDeploy.commitSha?.substring(0, 7) || 'commit',
-        time: `${incident.evidence.recentDeploy.minutesAgo || '?'} min ago`,
-      })
-    }
-
-    if (incident.evidence.metricAnomaly) {
-      const m = incident.evidence.metricAnomaly
-      events.push({
-        icon: '📈',
-        label: `${m.metric || 'Metric'} Spike`,
-        detail: `+${((m.current / m.baseline - 1) * 100).toFixed(0)}%`,
-        time: 'Detected',
-      })
-    }
-
-    if (incident.evidence.matchedLog) {
-      events.push({
-        icon: '📋',
-        label: 'Log Match',
-        detail: 'keyword found',
-        time: 'Correlated',
-      })
-    }
-
-    events.push({
-      icon: '🔴',
-      label: 'Incident',
-      detail: incident.confidence?.toUpperCase() || 'CREATED',
-      time: incident.createdAt ? new Date(incident.createdAt).toLocaleTimeString() : 'Now',
-    })
-
-    return events
   }
 
   if (loading) {
     return (
-      <DashboardLayout>
-        <div className="max-w-4xl space-y-6">
+      <DashboardLayout showHeader={false}>
+        <div className="max-w-6xl mx-auto py-8 space-y-6">
           <LoadingSkeleton type="text" count={8} />
         </div>
       </DashboardLayout>
@@ -164,20 +193,13 @@ export function IncidentDetail() {
 
   if (error || !incident) {
     return (
-      <DashboardLayout>
-        <div className="flex flex-col items-center justify-center py-20">
+      <DashboardLayout showHeader={false}>
+        <div className="flex flex-col items-center justify-center py-24">
           <div className="card-static p-8 text-center max-w-md">
-            <div className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="15" y1="9" x2="9" y2="15" />
-                <line x1="9" y1="9" x2="15" y2="15" />
-              </svg>
-            </div>
             <h2 className="text-lg font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
               {error ? 'Error loading incident' : 'Incident not found'}
             </h2>
-            <p className="text-sm mb-5" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
               {error || 'The requested incident could not be found.'}
             </p>
             <button onClick={() => navigate('/dashboard')} className="btn btn-primary">
@@ -189,192 +211,225 @@ export function IncidentDetail() {
     )
   }
 
+  const evidenceCount = incident.evidence
+    ? [incident.evidence.recentDeploy, incident.evidence.metricAnomaly, incident.evidence.matchedLog].filter(Boolean).length
+    : undefined
+
+  const detectedTime = incident.createdAt
+    ? new Date(incident.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : '3:05 PM'
+
   return (
-    <DashboardLayout>
-      <div className="max-w-4xl space-y-6 fade-in-up">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="btn btn-ghost btn-sm"
+    <DashboardLayout showHeader={false}>
+      <div className="max-w-[1380px] mx-auto py-4 sm:py-6 flex flex-col gap-6 fade-in-up">
+        {/* Back link & Header matching Image 1 */}
+        <div>
+          <button
+            type="button"
+            onClick={() => navigate('/incidents')}
+            className="inline-flex items-center gap-1.5 text-sm font-medium mb-3 transition-colors hover:text-white cursor-pointer bg-transparent border-0"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            ← Back to incidents
+          </button>
+
+          <div className="flex flex-wrap items-center gap-3.5">
+            <h1
+              className="font-extrabold tracking-tight"
+              style={{ fontSize: '32px', lineHeight: 1.15, color: '#f8fafc' }}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M19 12H5M12 19l-7-7 7-7" />
-              </svg>
-              Back
-            </button>
-            <div>
-              <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                {incident.serviceName}
-              </h1>
-              <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                Detected {incident.createdAt ? new Date(incident.createdAt).toLocaleString() : 'recently'}
-                {incident.resolvedAt && ` · Resolved ${new Date(incident.resolvedAt).toLocaleString()}`}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+              {incident.serviceName}
+            </h1>
             <StatusBadge status={incident.status} />
-            <ConfidenceBadge confidence={incident.confidence} />
+            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              Detected {detectedTime} · {incident.status === 'resolved' ? 'lasted' : 'lasting'} {getDurationLabel(incident.createdAt, incident.resolvedAt)}
+            </span>
           </div>
         </div>
 
-        {/* Status Actions */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium mr-2" style={{ color: 'var(--text-muted)' }}>Update status:</span>
-          {['open', 'investigating', 'resolved'].map((s) => (
-            <button
-              key={s}
-              onClick={() => handleStatusChange(s)}
-              className={`btn btn-sm ${incident.status === s ? 'btn-primary' : 'btn-secondary'}`}
-            >
-              {s === 'open' ? '🔴 Open' : s === 'investigating' ? '🔍 Investigating' : '✅ Resolved'}
-            </button>
-          ))}
-        </div>
+        {/* Two-Column Detail Grid matching Image 1 */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1.85fr_1fr] gap-6 items-start">
+          {/* LEFT COLUMN */}
+          <div className="flex flex-col gap-5">
+            {/* AI-written Summary Card */}
+            <div className="card-featured" style={{ padding: '24px 26px' }}>
+              <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+                AI-written summary · the rules decided the cause, the AI only wrote this paragraph
+              </p>
 
-        {/* AI Summary */}
-        <div
-          className="callout p-5 rounded-lg"
-          style={{
-            background: 'rgba(232, 101, 26, 0.06)',
-            borderLeftColor: 'var(--accent)',
-            borderLeftWidth: '3px',
-          }}
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-            </svg>
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>
-              AI-Generated Summary
-            </h3>
-          </div>
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {incident.aiSummary || 'No summary available for this incident.'}
-          </p>
-          {!feedbackSubmitted ? (
-            <div className="flex items-center gap-2 mt-3">
-              <button
-                onClick={() => handleFeedback(true)}
-                className="btn btn-ghost btn-sm text-xs"
-              >
-                👍 Accurate
-              </button>
-              <button
-                onClick={() => handleFeedback(false)}
-                className="btn btn-ghost btn-sm text-xs"
-              >
-                👎 Inaccurate
-              </button>
-            </div>
-          ) : (
-            <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
-              ✓ Feedback submitted — thank you
-            </p>
-          )}
-        </div>
+              <p className="text-[15px] sm:text-base leading-relaxed" style={{ color: '#f1f5f9' }}>
+                {incident.aiSummary || incident.title || 'No summary available for this incident.'}
+              </p>
 
-        {/* Evidence */}
-        <section>
-          <p className="section-label">Evidence</p>
-          <EvidenceList evidence={incident.evidence || {}} confidence={incident.confidence} />
-        </section>
-
-        {/* Confidence Badge (Large) */}
-        <section>
-          <p className="section-label">Confidence Level</p>
-          <ConfidenceBadge
-            confidence={incident.confidence}
-            score={incident.evidence ? Object.values(incident.evidence).filter(Boolean).length : 0}
-            total={3}
-            size="lg"
-          />
-        </section>
-
-        {/* Timeline */}
-        <section>
-          <IncidentTimeline events={buildTimeline()} />
-        </section>
-
-        {/* Postmortem */}
-        {incident.postmortem && (
-          <section>
-            <p className="section-label">Postmortem</p>
-            <PostmortemDisplay
-              postmortem={incident.postmortem}
-              generatedAt={incident.postmortemGeneratedAt}
-            />
-          </section>
-        )}
-
-        {/* Similar Incidents */}
-        {similar.length > 0 && (
-          <section>
-            <p className="section-label">Similar Incidents</p>
-            <SimilarIncidentsPanel incidents={similar} />
-          </section>
-        )}
-
-        {/* Comments */}
-        <section>
-          <p className="section-label">Discussion ({comments.length})</p>
-          <div className="space-y-2">
-            {comments.length === 0 ? (
-              <div className="card-static p-6 text-center">
-                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                  No comments yet — start the discussion
-                </p>
+              <div className="flex flex-wrap items-center gap-3 mt-5">
+                <button
+                  type="button"
+                  onClick={() => handleFeedback(true)}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer"
+                  style={{
+                    background: feedbackChoice === 'up' ? 'rgba(34, 197, 94, 0.2)' : '#232936',
+                    border: feedbackChoice === 'up' ? '1px solid rgba(34, 197, 94, 0.45)' : '1px solid rgba(255,255,255,0.08)',
+                    color: feedbackChoice === 'up' ? '#4ade80' : '#f1f5f9',
+                  }}
+                >
+                  Accurate
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFeedback(false)}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer"
+                  style={{
+                    background: feedbackChoice === 'down' ? 'rgba(242, 109, 109, 0.2)' : '#232936',
+                    border: feedbackChoice === 'down' ? '1px solid rgba(242, 109, 109, 0.45)' : '1px solid rgba(255,255,255,0.08)',
+                    color: feedbackChoice === 'down' ? '#f88383' : '#f1f5f9',
+                  }}
+                >
+                  Wrong
+                </button>
+                {feedbackChoice && (
+                  <span className="text-xs ml-1" style={{ color: 'var(--text-muted)' }}>
+                    Feedback recorded
+                  </span>
+                )}
               </div>
-            ) : (
-              comments.map((c, i) => (
-                <div key={c.id || i} className="card-static p-4 fade-in">
-                  <div className="flex items-start gap-3">
-                    <div
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-                      style={{ background: 'var(--accent-subtle)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}
-                    >
-                      {(c.userName || c.userId || 'U').charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                          {c.userName || 'Team Member'}
-                        </span>
-                        <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                          {c.createdAt ? new Date(c.createdAt).toLocaleString() : 'just now'}
-                        </span>
-                      </div>
-                      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        {c.message}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))
+            </div>
+
+            {/* Evidence Card */}
+            <EvidenceList
+              evidence={incident.evidence || {}}
+              confidence={incident.confidence}
+              incidentCreatedAt={incident.createdAt}
+            />
+
+            {/* Postmortem if resolved */}
+            {incident.postmortem && (
+              <PostmortemDisplay
+                postmortem={incident.postmortem}
+                generatedAt={incident.postmortemGeneratedAt}
+              />
             )}
 
-            {/* Comment form */}
-            <form onSubmit={handleAddComment} className="mt-4 space-y-3">
-              <textarea
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Add a comment..."
-                className="input"
-                rows={3}
-              />
-              <button
-                type="submit"
-                disabled={submitting || !comment.trim()}
-                className="btn btn-primary btn-sm"
-                style={{ opacity: submitting || !comment.trim() ? 0.5 : 1 }}
-              >
-                {submitting ? 'Posting...' : 'Post Comment'}
-              </button>
-            </form>
+            {/* Comments Card */}
+            <div className="card-static" style={{ padding: '22px 26px' }}>
+              <h2 className="text-[15px] font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
+                Comments
+              </h2>
+
+              {comments.length > 0 && (
+                <div className="space-y-4 mb-5">
+                  {comments.map((c, i) => (
+                    <div key={c.id || i} className="flex items-start gap-3.5 fade-in">
+                      <div
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                        style={{
+                          background: '#222836',
+                          color: '#f1f5f9',
+                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                        }}
+                      >
+                        {(c.userName || c.userId || 'U').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                            {c.userName || 'Team Member'}
+                          </span>
+                          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                            {c.createdAt
+                              ? new Date(c.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                              : 'just now'}
+                          </span>
+                        </div>
+                        <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+                          {c.message}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Add Comment Input */}
+              <form onSubmit={handleAddComment} className="relative">
+                <textarea
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      handleAddComment(e)
+                    }
+                  }}
+                  placeholder="Add a comment"
+                  rows={2}
+                  className="w-full rounded-xl px-4 py-3 text-sm outline-none transition-all resize-none"
+                  style={{
+                    background: '#191f2c',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    color: 'var(--text-primary)',
+                    paddingRight: '88px',
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={submitting || !comment.trim()}
+                  className="absolute right-2.5 bottom-2.5 btn btn-primary btn-sm"
+                  style={{ opacity: submitting || !comment.trim() ? 0.45 : 1 }}
+                >
+                  {submitting ? 'Posting...' : 'Post'}
+                </button>
+              </form>
+            </div>
           </div>
-        </section>
+
+          {/* RIGHT COLUMN */}
+          <div className="flex flex-col gap-5">
+            {/* Confidence Card */}
+            <ConfidenceBadge
+              confidence={incident.confidence}
+              score={evidenceCount}
+              total={3}
+              matchedRule={incident.matchedRule}
+              size="lg"
+            />
+
+            {/* Status Segmented Card */}
+            <div className="card-static" style={{ padding: '22px 24px' }}>
+              <h3 className="text-[15px] font-semibold mb-3.5" style={{ color: 'var(--text-primary)' }}>
+                Status
+              </h3>
+              <div className="grid grid-cols-3 gap-2">
+                {(['open', 'investigating', 'resolved'] as const).map((s) => {
+                  const active = incident.status === s
+                  const label = s === 'open' ? 'Open' : s === 'investigating' ? 'Investigating' : 'Resolved'
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => handleStatusChange(s)}
+                      className="py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer"
+                      style={{
+                        background: active ? 'var(--accent)' : '#1a202d',
+                        color: active ? '#0b0e14' : '#cbd5e1',
+                        border: active ? '1px solid var(--accent)' : '1px solid rgba(255, 255, 255, 0.08)',
+                      }}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Similar Resolved Incidents Card */}
+            <SimilarIncidentsPanel incidents={similar} />
+          </div>
+        </div>
+
+        {/* Footer note */}
+        <p className="text-center text-xs pt-2" style={{ color: 'var(--text-muted)' }}>
+          {isPreview ? 'Sample data for design preview' : 'Rule-based correlation · RADIX'}
+        </p>
       </div>
     </DashboardLayout>
   )
