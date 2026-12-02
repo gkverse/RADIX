@@ -7,7 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "build": "tsc --noEmit",
-    "sim": "tsx simulator.ts"
+    "sim": "tsx simulator.ts",
+    "deploy": "tsx trigger-deploy.ts"
   },
   "dependencies": {
     "axios": "^1.7.9",

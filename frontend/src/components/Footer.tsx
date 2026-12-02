@@ -95,7 +95,7 @@ export function Footer() {
           style={{ borderTop: '1px solid var(--border-subtle)' }}
         >
           <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            © 2026 RADIX · Engineering Intelligence Platform.
+            © 2026 RADIX · Root cause, not just alerts.
           </p>
           <p style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
             Rule-based correlation, not ML

@@ -24,6 +24,8 @@ export function LoginPage() {
     } catch (err: any) {
       if (err.response?.status === 429) {
         setError('Too many login attempts. Try again in 15 minutes.')
+      } else if (!err.response) {
+        setError('Cannot connect to the backend server at http://localhost:3001. Please start the backend server (npm run dev in backend/).')
       } else {
         setError(err.response?.data?.error || 'Login failed')
       }

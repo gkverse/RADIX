@@ -8,7 +8,7 @@ import {
   users,
   slackWorkspaceConfig,
 } from "../db/schema";
-import { desc, eq, gte, and } from "drizzle-orm";
+import { desc, eq, gte, and, or } from "drizzle-orm";
 import { checkAnomaly } from "./baselineEngine";
 import { runRuleEngine } from "./ruleEngine";
 import { generateAiSummary } from "./aiSummary";
@@ -19,7 +19,9 @@ import { sendSlackAlert } from "../lib/slack";
 import type { MetricEvent, IncidentSocketPayload } from "../types/index";
 
 const POLL_CRON = "*/10 * * * * *";
-const QUICK_THRESHOLD = 8;
+const QUICK_ERROR_THRESHOLD = 8;
+const QUICK_CPU_THRESHOLD = 80;
+const QUICK_DB_THRESHOLD = 250;
 const COOLDOWN_MS = 10 * 60 * 1000;
 const FRESHNESS_MS = 60 * 1000;
 
@@ -46,7 +48,11 @@ async function findSuspiciousServices(): Promise<
     .where(
       and(
         gte(metrics.recordedAt, since),
-        gte(metrics.errorRate, QUICK_THRESHOLD),
+        or(
+          gte(metrics.errorRate, QUICK_ERROR_THRESHOLD),
+          gte(metrics.cpu, QUICK_CPU_THRESHOLD),
+          gte(metrics.dbLatency, QUICK_DB_THRESHOLD),
+        ),
       ),
     );
 }
@@ -144,7 +150,7 @@ async function getSlackWebhookUrl(projectId: string): Promise<string | null> {
   return rows[0]?.slackWebhookUrl ?? null;
 }
 
-async function analyseService(
+export async function analyseService(
   projectId: string,
   serviceName: string,
 ): Promise<void> {

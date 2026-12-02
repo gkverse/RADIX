@@ -18,6 +18,7 @@ export function IncidentsPage() {
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || searchParams.get('service') || '')
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'investigating' | 'resolved'>('all')
   const [confidenceFilter, setConfidenceFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all')
+  const [previewMode, setPreviewMode] = useState(false)
 
   useRealtimeUpdates(selectedProject?.id, {
     onIncidentNew: (incident) => {
@@ -25,8 +26,7 @@ export function IncidentsPage() {
     },
   })
 
-  const usingPreview = !loading && liveIncidents.length === 0
-  const incidents: Incident[] = usingPreview ? SAMPLE_INCIDENTS : liveIncidents
+  const incidents: Incident[] = previewMode ? SAMPLE_INCIDENTS : liveIncidents
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -52,6 +52,35 @@ export function IncidentsPage() {
       openIncidentsCount={openCount}
     >
       <div className="flex flex-col gap-6 fade-in-up">
+        {previewMode && (
+          <div
+            className="rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3"
+            style={{
+              background: 'rgba(234, 179, 8, 0.1)',
+              border: '1px solid rgba(234, 179, 8, 0.3)',
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider"
+                style={{ background: '#eab308', color: '#1f1600' }}
+              >
+                Preview data
+              </span>
+              <span className="text-xs sm:text-sm" style={{ color: '#fef08a' }}>
+                Showing sample incidents for design preview.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewMode(false)}
+              className="btn btn-secondary btn-sm"
+            >
+              Return to live data
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
@@ -101,7 +130,7 @@ export function IncidentsPage() {
         </div>
 
         <div className="flex flex-col gap-3">
-          {loading ? (
+          {loading && !previewMode ? (
             <LoadingSkeleton type="incident" count={4} />
           ) : filtered.length > 0 ? (
             filtered.map((incident, idx) => (
@@ -119,20 +148,25 @@ export function IncidentsPage() {
           ) : (
             <div className="card-static p-12 text-center">
               <p className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                No matching incidents
+                {incidents.length === 0 ? 'No incidents detected yet' : 'No matching incidents'}
               </p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                Try clearing your search or status filter.
+              <p className="text-sm mt-1 mb-5" style={{ color: 'var(--text-muted)' }}>
+                {incidents.length === 0
+                  ? 'All services are healthy. Correlated incidents will appear here automatically when anomalies occur.'
+                  : 'Try clearing your search or status filter.'}
               </p>
+              {incidents.length === 0 && !previewMode && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode(true)}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Show preview data
+                </button>
+              )}
             </div>
           )}
         </div>
-
-        {usingPreview && (
-          <p className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-            Sample data for design preview · Rule-based correlation, not ML
-          </p>
-        )}
       </div>
     </DashboardLayout>
   )

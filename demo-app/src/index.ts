@@ -2,6 +2,7 @@ import "dotenv/config";
 import express, { Request, Response } from "express";
 import cors from "cors";
 import { sendMetric, sendLog } from "./monitoring";
+import { triggerSignedDeploy } from "./deployWebhook";
 
 type FailureMode = "none" | "db" | "error" | "cpu" | "external";
 
@@ -127,6 +128,22 @@ app.get("/admin/break", handleBreak);
 app.post("/admin/fix", handleFix);
 app.get("/admin/fix", handleFix);
 
+async function handleDeploy(req: Request, res: Response) {
+  try {
+    const result = await triggerSignedDeploy({
+      repoName: (req.body?.repoName as string) || (req.query.repo as string),
+      projectId: (req.body?.projectId as string) || (req.query.projectId as string),
+      author: (req.body?.author as string) || (req.query.author as string),
+    });
+    res.json({ status: "deployed", ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err.response?.data?.error || err.message });
+  }
+}
+
+app.post("/admin/deploy", handleDeploy);
+app.get("/admin/deploy", handleDeploy);
+
 app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: failureMode === "none" ? "healthy" : "degraded", failureMode });
 });
@@ -207,6 +224,7 @@ setInterval(async () => {
 const PORT = Number(process.env.PORT || 4000);
 app.listen(PORT, () => {
   console.log(`🛒 Demo app running on http://localhost:${PORT}`);
-  console.log(`   Break: curl -X POST http://localhost:${PORT}/admin/break`);
-  console.log(`   Fix:   curl -X POST http://localhost:${PORT}/admin/fix`);
+  console.log(`   Break:  curl -X POST http://localhost:${PORT}/admin/break`);
+  console.log(`   Fix:    curl -X POST http://localhost:${PORT}/admin/fix`);
+  console.log(`   Deploy: curl -X POST http://localhost:${PORT}/admin/deploy`);
 });

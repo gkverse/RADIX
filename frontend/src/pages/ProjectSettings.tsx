@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react'
 import { DashboardLayout } from '../components/DashboardLayout'
 import { CopyButton } from '../components/CopyButton'
 import { ApiKeyModal } from '../components/ApiKeyModal'
-import { projectsAPI } from '../lib/api'
+import { projectsAPI, metricsAPI } from '../lib/api'
+import { useAuth } from '../hooks/useAuth'
 
 export function ProjectSettings() {
+  const { user } = useAuth()
   const [project, setProject] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [newProjectName, setNewProjectName] = useState('')
@@ -15,6 +17,8 @@ export function ProjectSettings() {
   const [confirmRegen, setConfirmRegen] = useState(false)
   const [slackSaved, setSlackSaved] = useState(false)
   const [repoSaved, setRepoSaved] = useState(false)
+  const [deploying, setDeploying] = useState(false)
+  const [deployResult, setDeployResult] = useState<string>('')
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -89,6 +93,21 @@ export function ProjectSettings() {
     }
   }
 
+  const handleSimulateDeploy = async () => {
+    if (!project) return
+    setDeploying(true)
+    setDeployResult('')
+    try {
+      const res = await metricsAPI.simulateDeploy(project.id, user?.name || 'Garv')
+      const commit = res.data?.deployment?.commitId || 'recorded'
+      setDeployResult(`Deployment ${commit} recorded — valid for correlation rules for 10 min.`)
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to record deployment')
+    } finally {
+      setDeploying(false)
+    }
+  }
+
   if (loading) {
     return (
       <DashboardLayout>
@@ -154,7 +173,7 @@ export function ProjectSettings() {
             className="rounded-xl p-3.5 mb-3 font-mono text-sm flex items-center justify-between"
             style={{ background: '#0e121a', border: '1px solid rgba(255,255,255,0.07)' }}
           >
-            <span style={{ color: 'var(--text-muted)' }}>eip_••••••••••••••••••••••••••••••••</span>
+            <span style={{ color: 'var(--text-muted)' }}>radix_••••••••••••••••••••••••••••••••</span>
             <span className="text-xs" style={{ color: '#4ade80' }}>Active</span>
           </div>
 
@@ -197,9 +216,9 @@ export function ProjectSettings() {
                 className="flex-1 rounded-xl p-3 text-xs font-mono overflow-x-auto"
                 style={{ background: '#0e121a', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.07)' }}
               >
-                {`app.use(createRadixMiddleware({ apiKey: 'eip_...' }))`}
+                {`app.use(createRadixMiddleware({ apiKey: 'radix_...' }))`}
               </code>
-              <CopyButton text={`app.use(createRadixMiddleware({ apiKey: 'eip_...' }))`} label="Copy" />
+              <CopyButton text={`app.use(createRadixMiddleware({ apiKey: 'radix_...' }))`} label="Copy" />
             </div>
           </div>
         </div>
@@ -254,6 +273,34 @@ export function ProjectSettings() {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Demo Deployment Trigger */}
+        <div className="card-static" style={{ padding: '24px 26px' }}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
+                Simulate Deployment (Demo Trigger)
+              </h3>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Records a deployment event so Rule 1/2/3/4 can correlate upcoming spikes within the 10-minute window.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSimulateDeploy}
+              disabled={deploying || !project}
+              className="btn btn-primary btn-sm"
+              style={{ opacity: deploying || !project ? 0.55 : 1 }}
+            >
+              {deploying ? 'Deploying...' : 'Trigger Deployment'}
+            </button>
+          </div>
+          {deployResult && (
+            <div className="callout callout-success mt-4 p-3">
+              <p className="text-xs" style={{ color: '#4ade80' }}>{deployResult}</p>
+            </div>
+          )}
         </div>
       </div>
     </DashboardLayout>

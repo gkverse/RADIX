@@ -80,6 +80,10 @@ export const incidentsAPI = {
 }
 
 export const metricsAPI = {
-  latest: () => api.get('/api/events/metrics'),
-  logs: () => api.get('/api/events/logs'),
+  latest: (projectId: string) =>
+    api.get('/api/events/metrics', { params: { projectId } }),
+  logs: (projectId: string) =>
+    api.get('/api/events/logs', { params: { projectId } }),
+  simulateDeploy: (projectId: string, deployedBy?: string) =>
+    api.post('/api/webhooks/simulate-deploy', { projectId, deployedBy }),
 }

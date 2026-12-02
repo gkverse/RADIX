@@ -85,8 +85,9 @@ router.post("/register", async (req: Request, res: Response) => {
       user: newUser,
     });
   } catch (err: any) {
-    console.error("[auth] Register error:", err.message);
-    res.status(400).json({ error: err.message || "Registration failed" });
+    const causeMsg = err?.cause?.message || err.message;
+    console.error("[auth] Register error:", causeMsg);
+    res.status(400).json({ error: causeMsg || "Registration failed" });
   }
 });
 
@@ -120,8 +121,9 @@ router.post("/login", async (req: Request, res: Response) => {
       user: { id: user.id, name: user.name, email: user.email },
     });
   } catch (err: any) {
-    console.error("[auth] Login error:", err.message);
-    res.status(400).json({ error: err.message || "Login failed" });
+    const causeMsg = err?.cause?.message || err.message;
+    console.error("[auth] Login error:", causeMsg);
+    res.status(400).json({ error: causeMsg || "Login failed" });
   }
 });
 

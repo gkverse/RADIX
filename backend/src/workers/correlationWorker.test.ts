@@ -77,7 +77,7 @@ vi.mock("../lib/slack", () => ({
 }));
 
 vi.mock("../db/schema", () => ({
-  metrics: { __name: "metrics", projectId: "projectId", serviceName: "serviceName", recordedAt: "recordedAt", errorRate: "errorRate" },
+  metrics: { __name: "metrics", projectId: "projectId", serviceName: "serviceName", recordedAt: "recordedAt", errorRate: "errorRate", cpu: "cpu", dbLatency: "dbLatency" },
   incidents: { __name: "incidents", id: "id", projectId: "projectId", serviceName: "serviceName", createdAt: "createdAt" },
   projects: { __name: "projects", id: "id", name: "name" },
   projectMembers: { __name: "projectMembers", projectId: "projectId", userId: "userId" },

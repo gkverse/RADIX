@@ -107,7 +107,7 @@ async function fetchRecentReadings(
       ),
     )
     .orderBy(desc(metrics.recordedAt))
-    .limit(30);
+    .limit(31);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -172,15 +172,18 @@ export async function checkAnomaly(
     dbLatency: Baseline;
   };
 }> {
-  // Single DB query — gets all 4 metrics at once
+  // Single DB query — gets newest reading + up to 30 prior historical readings
   const rows = await fetchRecentReadings(projectId, data.serviceName);
 
-  // Compute baseline for each metric from the returned rows
+  // Exclude the newest reading (being judged) so a spike does not inflate its own baseline
+  const historyRows = rows.length > 1 ? rows.slice(1) : [];
+
+  // Compute baseline for each metric from prior historical rows
   const baselines = {
-    cpu: toBaseline(rows.map((r) => r.cpu)),
-    errorRate: toBaseline(rows.map((r) => r.errorRate)),
-    responseTime: toBaseline(rows.map((r) => r.responseTime)),
-    dbLatency: toBaseline(rows.map((r) => r.dbLatency)),
+    cpu: toBaseline(historyRows.map((r) => r.cpu)),
+    errorRate: toBaseline(historyRows.map((r) => r.errorRate)),
+    responseTime: toBaseline(historyRows.map((r) => r.responseTime)),
+    dbLatency: toBaseline(historyRows.map((r) => r.dbLatency)),
   };
 
   // Check each metric against its baseline

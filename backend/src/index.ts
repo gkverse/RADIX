@@ -6,6 +6,8 @@ import { db, sql } from "./db/index";
 
 import { startCorrelationWorker } from "./workers/correlationWorker";
 import { startLogRetention } from "./lib/logRetention";
+import { testRedisConnection } from "./lib/redis";
+import { initializeWorkers } from "./lib/queue";
 
 import authRoutes from "./routes/auth";
 import projectRoutes from "./routes/projects";
@@ -91,11 +93,17 @@ app.use(errorHandler);
 // ── Start server ──────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001;
 
-httpServer.listen(PORT, () => {
+httpServer.listen(PORT, async () => {
   console.log(`✅ Backend running on http://localhost:${PORT}`);
   console.log(`📊 Health check: curl http://localhost:${PORT}/health`);
 
-  startCorrelationWorker();
+  const redisOk = await testRedisConnection();
+  if (redisOk) {
+    initializeWorkers();
+  } else {
+    startCorrelationWorker();
+  }
+
   startLogRetention();
 });
 

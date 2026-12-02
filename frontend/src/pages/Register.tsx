@@ -32,6 +32,8 @@ export function RegisterPage() {
     } catch (err: any) {
       if (err.response?.status === 429) {
         setError('Too many registration attempts. Try again in 1 hour.')
+      } else if (!err.response) {
+        setError('Cannot connect to the backend server at http://localhost:3001. Please start the backend server (npm run dev in backend/).')
       } else {
         setError(err.response?.data?.error || 'Registration failed')
       }
