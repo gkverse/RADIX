@@ -197,9 +197,9 @@ export function ProjectSettings() {
                 className="flex-1 rounded-xl p-3 text-xs font-mono overflow-x-auto"
                 style={{ background: '#0e121a', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.07)' }}
               >
-                {`app.use(createEIPMiddleware({ apiKey: 'eip_...' }))`}
+                {`app.use(createRadixMiddleware({ apiKey: 'eip_...' }))`}
               </code>
-              <CopyButton text={`app.use(createEIPMiddleware({ apiKey: 'eip_...' }))`} label="Copy" />
+              <CopyButton text={`app.use(createRadixMiddleware({ apiKey: 'eip_...' }))`} label="Copy" />
             </div>
           </div>
         </div>

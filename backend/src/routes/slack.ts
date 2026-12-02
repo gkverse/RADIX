@@ -1,91 +1,155 @@
-import { Router, Request, Response } from 'express'
-import { z } from 'zod'
-import { db } from '../db'
-import { slackWorkspaceConfig } from '../db/schema'
-import { eq } from 'drizzle-orm'
-import { verifyJWT } from './auth'
+import { Router, Request, Response } from "express";
+import { z } from "zod";
+import { db } from "../db/index";
+import { projects, projectMembers, slackWorkspaceConfig } from "../db/schema";
+import { and, eq } from "drizzle-orm";
+import { verifyJWT } from "./auth";
+import { sendSlackTestMessage } from "../lib/slack";
 
-const router = Router()
+const router = Router();
 
 const slackConfigSchema = z.object({
-  projectId: z.string(),
-  workspaceId: z.string().min(1),
-  channelId: z.string().min(1),
+  projectId: z.string().uuid(),
   webhookUrl: z.string().url(),
-})
+});
 
-// POST /api/slack/config - Add Slack workspace
-router.post('/config', verifyJWT, async (req: Request, res: Response) => {
+async function isProjectMember(
+  userId: string,
+  projectId: string,
+): Promise<boolean> {
+  const member = await db
+    .select({ id: projectMembers.id })
+    .from(projectMembers)
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        eq(projectMembers.userId, userId),
+      ),
+    )
+    .limit(1);
+  if (member.length > 0) return true;
+
+  const owner = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, userId)))
+    .limit(1);
+  return owner.length > 0;
+}
+
+// POST /api/slack/config - Create or update Slack webhook for a project
+router.post("/config", verifyJWT, async (req: Request, res: Response) => {
   try {
-    const { projectId, workspaceId, channelId, webhookUrl } = slackConfigSchema.parse(req.body)
+    const { projectId, webhookUrl } = slackConfigSchema.parse(req.body);
+    const userId = req.userId!;
 
-    console.log(`[slack] POST /config - workspace: ${workspaceId}, channel: ${channelId}`)
-
-    const values: any = {
-      projectId,
-      workspaceId,
-      channelId,
-      webhookUrl,
+    if (!(await isProjectMember(userId, projectId))) {
+      return res
+        .status(403)
+        .json({ error: "You are not a member of this project" });
     }
 
     const [config] = await db
       .insert(slackWorkspaceConfig)
-      .values(values)
-      .returning()
+      .values({
+        projectId,
+        slackWebhookUrl: webhookUrl,
+        createdBy: userId,
+      })
+      .onConflictDoUpdate({
+        target: slackWorkspaceConfig.projectId,
+        set: {
+          slackWebhookUrl: webhookUrl,
+          createdBy: userId,
+        },
+      })
+      .returning();
 
-    return res.status(201).json({ config, message: 'Slack workspace configured' })
+    const proj = await db
+      .select({ name: projects.name })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1);
+
+    const testDelivered = await sendSlackTestMessage(
+      webhookUrl,
+      proj[0]?.name || "RADIX Project",
+    );
+
+    return res.status(201).json({
+      config: {
+        id: config.id,
+        projectId: config.projectId,
+        createdAt: config.createdAt,
+        configured: true,
+      },
+      testDelivered,
+      message: "Slack workspace configured",
+    });
   } catch (err: any) {
-    console.error('[slack] Config error:', err.message)
-    res.status(400).json({ error: err.message || 'Failed to configure Slack' })
+    console.error("[slack] Config error:", err.message);
+    res.status(400).json({ error: err.message || "Failed to configure Slack" });
   }
-})
+});
 
-// GET /api/slack/config - Get Slack config for project
-router.get('/config', async (req: Request, res: Response) => {
+// GET /api/slack/config?projectId=...
+router.get("/config", verifyJWT, async (req: Request, res: Response) => {
   try {
-    const projectId = req.query.projectId as string
-
+    const projectId = req.query.projectId as string | undefined;
     if (!projectId) {
-      return res.status(400).json({ error: 'projectId query param required' })
+      return res.status(400).json({ error: "projectId query param required" });
     }
 
-    console.log(`[slack] GET /config - project: ${projectId}`)
-
-    const config = await db.query.slackWorkspaceConfig.findFirst({
-      where: (config, { eq }) => eq(config.projectId, projectId as any),
-    })
-
-    if (!config) {
-      return res.status(404).json({ error: 'No Slack config found' })
+    if (!(await isProjectMember(req.userId!, projectId))) {
+      return res
+        .status(403)
+        .json({ error: "You are not a member of this project" });
     }
 
-    return res.json(config)
+    const rows = await db
+      .select({
+        id: slackWorkspaceConfig.id,
+        projectId: slackWorkspaceConfig.projectId,
+        createdAt: slackWorkspaceConfig.createdAt,
+      })
+      .from(slackWorkspaceConfig)
+      .where(eq(slackWorkspaceConfig.projectId, projectId))
+      .limit(1);
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "No Slack config found" });
+    }
+
+    return res.json({ ...rows[0], configured: true });
   } catch (err: any) {
-    console.error('[slack] Get config error:', err.message)
-    res.status(500).json({ error: 'Failed to fetch Slack config' })
+    console.error("[slack] Get config error:", err.message);
+    res.status(500).json({ error: "Failed to fetch Slack config" });
   }
-})
+});
 
-// DELETE /api/slack/config - Remove Slack config
-router.delete('/config', verifyJWT, async (req: Request, res: Response) => {
+// DELETE /api/slack/config?projectId=...
+router.delete("/config", verifyJWT, async (req: Request, res: Response) => {
   try {
-    const projectId = req.query.projectId as string
-
+    const projectId = req.query.projectId as string | undefined;
     if (!projectId) {
-      return res.status(400).json({ error: 'projectId query param required' })
+      return res.status(400).json({ error: "projectId query param required" });
     }
 
-    console.log(`[slack] DELETE /config - project: ${projectId}`)
+    if (!(await isProjectMember(req.userId!, projectId))) {
+      return res
+        .status(403)
+        .json({ error: "You are not a member of this project" });
+    }
 
     await db
       .delete(slackWorkspaceConfig)
-      .where(eq(slackWorkspaceConfig.projectId, projectId as any))
+      .where(eq(slackWorkspaceConfig.projectId, projectId));
 
-    return res.json({ message: 'Slack config removed' })
+    return res.json({ message: "Slack config removed" });
   } catch (err: any) {
-    console.error('[slack] Delete config error:', err.message)
-    res.status(500).json({ error: 'Failed to delete Slack config' })
+    console.error("[slack] Delete config error:", err.message);
+    res.status(500).json({ error: "Failed to delete Slack config" });
   }
-})
+});
 
-export default router
+export default router;

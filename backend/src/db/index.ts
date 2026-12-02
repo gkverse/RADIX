@@ -1,24 +1,31 @@
-import { drizzle } from 'drizzle-orm/postgres-js'
-import postgres from 'postgres'
-import * as schema from './schema'
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "./schema";
 
-// Create PostgreSQL connection
-const client = postgres(process.env.DATABASE_URL || '')
+const databaseUrl = process.env.DATABASE_URL || "";
+const isLocalDb =
+  databaseUrl.includes("localhost") || databaseUrl.includes("127.0.0.1");
 
-// Export drizzle instance - use this throughout the app
-export const db = drizzle(client, { schema })
+// Single shared PostgreSQL pool for the entire backend.
+// prepare: false is required when connecting through Supabase PgBouncer (port 6543).
+export const sql = postgres(databaseUrl, {
+  ssl: databaseUrl && !isLocalDb ? "require" : false,
+  prepare: false,
+  max: 10,
+});
+
+export const db = drizzle(sql, { schema });
 
 /**
- * Test database connection
- * Call this during startup to verify connection works
+ * Verifies database connectivity on startup or diagnostic scripts.
  */
 export async function testDbConnection(): Promise<boolean> {
   try {
-    await client`SELECT 1`
-    console.log('✅ Database connected')
-    return true
+    await sql`SELECT 1`;
+    console.log("✅ Database connected");
+    return true;
   } catch (err) {
-    console.error('❌ Database connection failed:', err)
-    return false
+    console.error("❌ Database connection failed:", err);
+    return false;
   }
 }

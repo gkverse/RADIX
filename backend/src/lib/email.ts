@@ -23,7 +23,7 @@ import type { ConfidenceLevel } from "../types/index";
 // =============================================================================
 
 const resend = new Resend(process.env.RESEND_API_KEY || "");
-const FROM = `EIP Alerts <${process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev"}>`;
+const FROM = `RADIX Alerts <${process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev"}>`;
 
 const CONFIDENCE_COLORS: Record<ConfidenceLevel, string> = {
   high: "#16a34a",
@@ -165,7 +165,7 @@ export async function sendTeamInvite(
       <strong>${data.projectName}</strong> on Engineering Intelligence Platform.
     </p>
     <p style="color:#6b7280;font-size:14px;line-height:1.6;margin-bottom:28px;">
-      EIP monitors your services and automatically surfaces root causes when
+      RADIX monitors your services and automatically surfaces root causes when
       something breaks — so your team spends less time investigating and more time fixing.
     </p>
     <a href="${registerUrl}" style="

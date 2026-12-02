@@ -236,7 +236,7 @@ async function analyseService(
 
 let isRunning = false;
 
-async function pollTick(): Promise<void> {
+export async function pollTick(): Promise<void> {
   if (isRunning) return;
   isRunning = true;
   try {

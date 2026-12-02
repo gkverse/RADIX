@@ -85,7 +85,7 @@ export function Footer() {
             <ul className="list-none flex flex-col gap-2.5 text-sm" style={{ color: 'var(--text-secondary)' }}>
               <li>Rule-based correlation engine</li>
               <li>Real-time WebSocket telemetry</li>
-              <li>team@radix-eip.dev</li>
+              <li>team@radix.dev</li>
             </ul>
           </div>
         </div>

@@ -1,3 +1,8 @@
+// DEPRECATED / UNUSED ON ACTIVE PATH:
+// The active worker pipeline (src/workers/correlationWorker.ts) uses
+// src/workers/aiSummary.ts with @anthropic-ai/sdk (ANTHROPIC_API_KEY) and
+// a deterministic template fallback. This legacy Hugging Face helper is kept
+// only for reference by unused correlationService.ts.
 export async function generateIncidentSummary(
   serviceName: string,
   anomalyDescription: string,

@@ -1,24 +1,67 @@
-import Redis from 'ioredis'
+import Redis from "ioredis";
 
-const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379')
+const redisUrl = process.env.REDIS_URL?.trim();
 
-redis.on('error', (err) => {
-  console.error('[redis] Connection error:', err)
-})
+// Only connect to Redis when REDIS_URL is explicitly configured.
+// Rate limiters currently use express-rate-limit's in-memory store, and API key
+// validation falls back directly to PostgreSQL when Redis is unavailable.
+const redis = redisUrl
+  ? new Redis(redisUrl, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
+    })
+  : null;
 
-redis.on('connect', () => {
-  console.log('[redis] Connected')
-})
+if (redis) {
+  redis.on("error", (err) => {
+    console.warn("[redis] Connection warning:", err.message);
+  });
 
-export default redis
+  redis.on("connect", () => {
+    console.log("[redis] Connected");
+  });
+}
+
+export default redis;
+
+export async function getRedisValue(key: string): Promise<string | null> {
+  if (!redis) return null;
+  try {
+    if (redis.status === "wait") await redis.connect();
+    return await redis.get(key);
+  } catch {
+    return null;
+  }
+}
+
+export async function setRedisValue(
+  key: string,
+  ttlSeconds: number,
+  value: string,
+): Promise<void> {
+  if (!redis) return;
+  try {
+    if (redis.status === "wait") await redis.connect();
+    await redis.setex(key, ttlSeconds, value);
+  } catch {
+    // Non-fatal cache miss
+  }
+}
 
 export async function testRedisConnection(): Promise<boolean> {
+  if (!redis) {
+    console.log("ℹ️ REDIS_URL not set — running without Redis cache");
+    return false;
+  }
   try {
-    await redis.ping()
-    console.log('✅ Redis connected')
-    return true
-  } catch (err) {
-    console.error('❌ Redis connection failed:', err)
-    return false
+    if (redis.status === "wait") await redis.connect();
+    await redis.ping();
+    console.log("✅ Redis connected");
+    return true;
+  } catch (err: any) {
+    console.error("❌ Redis connection failed:", err.message);
+    return false;
   }
 }

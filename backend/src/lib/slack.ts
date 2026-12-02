@@ -151,12 +151,12 @@ export async function sendSlackTestMessage(
   projectName: string,
 ): Promise<boolean> {
   const payload = {
-    text: `✅ *EIP connected successfully!*`,
+    text: `✅ *RADIX connected successfully!*`,
     attachments: [
       {
         color: "#16a34a",
         text: `This channel will now receive incident alerts for *${projectName}*. When something breaks, you'll see a message here immediately.`,
-        footer: "Engineering Intelligence Platform",
+        footer: "RADIX · Root-Cause Intelligence",
       },
     ],
   };
