@@ -175,3 +175,26 @@ describe("correlationWorker.pollTick()", () => {
     expect(state.emittedEvents).toHaveLength(0);
   });
 });
+
+describe("analyseService() concurrency guard", () => {
+  it("creates only one incident when called concurrently for the same service", async () => {
+    state.insertedIncidents = [];
+    state.emittedEvents = [];
+    state.recentIncidents = [];
+    const { analyseService } = await import("./correlationWorker");
+    const { generateAiSummary } = await import("./aiSummary");
+    // Slow LLM: the first call is still waiting when the others start
+    (generateAiSummary as any).mockImplementationOnce(
+      () => new Promise((r) => setTimeout(() => r("Slow summary."), 50)),
+    );
+
+    await Promise.all([
+      analyseService("proj-1", "checkout-api"),
+      analyseService("proj-1", "checkout-api"),
+      analyseService("proj-1", "checkout-api"),
+    ]);
+
+    expect(state.insertedIncidents).toHaveLength(1);
+    expect(state.emittedEvents).toHaveLength(1);
+  });
+});

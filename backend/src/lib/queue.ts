@@ -83,39 +83,7 @@ export function initializeWorkers() {
     { connection: connection as any, concurrency: 5 },
   );
 
-  const incidentWorker = new Worker(
-    "incidents",
-    async (job) => {
-      const { incidentId, projectId } = job.data;
-      emitToProject(projectId, "incident:new", { incidentId });
-    },
-    { connection: connection as any, concurrency: 5 },
-  );
-
-  const notificationWorker = new Worker(
-    "notifications",
-    async (job) => {
-      const { projectId, message } = job.data;
-      emitToProject(projectId, "notification", { message });
-    },
-    { connection: connection as any, concurrency: 5 },
-  );
-
-  const emailWorker = new Worker(
-    "emails",
-    async (job) => {
-      const { email, incidentTitle, serviceName } = job.data;
-      await sendIncidentAlert(email, incidentTitle, serviceName);
-    },
-    { connection: connection as any, concurrency: 2 },
-  );
-
-  activeWorkers = [
-    correlationWorker,
-    incidentWorker,
-    notificationWorker,
-    emailWorker,
-  ];
+  activeWorkers = [correlationWorker];
 
   for (const worker of activeWorkers) {
     worker.on("failed", (job, err) => {
@@ -129,8 +97,8 @@ export function initializeWorkers() {
     });
   }
 
-  console.log("[queue] ✅ BullMQ workers started (correlation, incidents, notifications, emails)");
-  return { correlationWorker, incidentWorker, notificationWorker, emailWorker };
+  console.log("[queue] ✅ BullMQ worker started (correlation)");
+  return { correlationWorker };
 }
 
 export async function addCorrelationJob(

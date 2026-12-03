@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { generateText, isLlmConfigured } from "../lib/llm";
 import { db } from "../db/index";
 import { incidents, incidentComments } from "../db/schema";
 import { eq, asc } from "drizzle-orm";
@@ -26,10 +26,6 @@ import { eq, asc } from "drizzle-orm";
 //   stays null → detail page just doesn't show the postmortem section.
 //   No crash. No user-visible error. Postmortem is a bonus, not a blocker.
 // =============================================================================
-
-const client = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || "",
-});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Duration helper
@@ -119,7 +115,7 @@ export async function generatePostmortem(incidentId: string): Promise<void> {
     }
 
     // ── Step 2: Fetch all team comments (chronological order) ──────────────
-    // Chronological (oldest first) gives Claude the investigation timeline
+    // Chronological (oldest first) gives the model the investigation timeline
     const commentRows = await db
       .select({ message: incidentComments.message })
       .from(incidentComments)
@@ -128,7 +124,7 @@ export async function generatePostmortem(incidentId: string): Promise<void> {
 
     const commentMessages = commentRows.map((c) => c.message);
 
-    // ── Step 3: Build prompt + call Claude ─────────────────────────────────
+    // ── Step 3: Build prompt + call the model ─────────────────────────────────
     const duration = getDurationMinutes(
       incident.createdAt,
       incident.resolvedAt,
@@ -141,25 +137,23 @@ export async function generatePostmortem(incidentId: string): Promise<void> {
       commentMessages,
     );
 
-    const message = await client.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 500, // postmortem needs more tokens than a summary
-      messages: [{ role: "user", content: prompt }],
-    });
-
-    const block = message.content[0];
-    if (block.type !== "text" || !block.text.trim()) {
-      console.warn(
-        "[postmortem] Claude returned empty response — skipping save",
-      );
+    if (!isLlmConfigured()) {
+      console.warn("[postmortem] HUGGING_FACE_API_KEY not set — skipping");
       return;
     }
+
+    // postmortem needs more tokens than a summary
+    const postmortemText = await generateText({
+      prompt,
+      maxTokens: 500,
+      timeoutMs: 30_000,
+    });
 
     // ── Step 4: Save postmortem back to the incident row ───────────────────
     await db
       .update(incidents)
       .set({
-        postmortem: block.text.trim(),
+        postmortem: postmortemText,
         postmortemGeneratedAt: new Date(),
       })
       .where(eq(incidents.id, incidentId));

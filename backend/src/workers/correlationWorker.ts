@@ -150,7 +150,28 @@ async function getSlackWebhookUrl(projectId: string): Promise<string | null> {
   return rows[0]?.slackWebhookUrl ?? null;
 }
 
+// Services currently being analysed. The BullMQ jobs (concurrency 5) and the
+// 10-second poll can both call analyseService for the same service while the
+// first call is still waiting on the LLM. Without this guard, every one of
+// them passes the cooldown check (the incident row isn't written yet) and you
+// get duplicate incidents, emails and LLM calls.
+const inFlight = new Set<string>();
+
 export async function analyseService(
+  projectId: string,
+  serviceName: string,
+): Promise<void> {
+  const key = `${projectId}:${serviceName}`;
+  if (inFlight.has(key)) return;
+  inFlight.add(key);
+  try {
+    await analyseServiceUnlocked(projectId, serviceName);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function analyseServiceUnlocked(
   projectId: string,
   serviceName: string,
 ): Promise<void> {

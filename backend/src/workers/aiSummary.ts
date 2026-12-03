@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { generateText, isLlmConfigured, cleanSummary } from "../lib/llm";
 import type { CorrelationResult } from "../types/index";
 
 // =============================================================================
@@ -22,10 +22,6 @@ import type { CorrelationResult } from "../types/index";
 //   2 attempts. If both fail → template-based fallback.
 //   Incident creation NEVER depends on this API being available.
 // =============================================================================
-
-const client = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || "",
-});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Fallback template
@@ -111,7 +107,7 @@ Write the 2-3 sentence summary now:`;
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Generates a plain-English incident summary using Claude.
+ * Generates a plain-English incident summary using a Hugging Face-hosted model (see lib/llm.ts).
  *
  * The returned string is saved as incident.aiSummary in Supabase and
  * shown at the top of the incident detail page in the dashboard.
@@ -124,20 +120,20 @@ export async function generateAiSummary(
 ): Promise<string> {
   const prompt = buildPrompt(result);
 
+  if (!isLlmConfigured()) {
+    console.warn("[aiSummary] HUGGING_FACE_API_KEY not set — using template");
+    return buildFallbackSummary(result);
+  }
+
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const message = await client.messages.create({
-        model: "claude-sonnet-4-6",
-        max_tokens: 200,
-        messages: [{ role: "user", content: prompt }],
-      });
-
-      const block = message.content[0];
-      if (block.type === "text" && block.text.trim().length > 0) {
+      const text = cleanSummary(
+        await generateText({ prompt, maxTokens: 200 }),
+      );
+      if (text.length > 0) {
         console.log(`[aiSummary] ✅ Generated on attempt ${attempt}`);
-        return block.text.trim();
+        return text;
       }
-
       console.warn(`[aiSummary] Attempt ${attempt}: empty response`);
     } catch (err: any) {
       console.error(`[aiSummary] Attempt ${attempt} failed:`, err.message);

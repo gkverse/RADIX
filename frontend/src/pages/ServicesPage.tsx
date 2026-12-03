@@ -7,7 +7,6 @@ import { SAMPLE_SERVICES, type ServiceMetricSummary } from '../lib/sampleData'
 import { DashboardLayout } from '../components/DashboardLayout'
 import { ServiceHealthCard } from '../components/ServiceHealthCard'
 import { MetricsChart } from '../components/MetricsChart'
-import { ServiceTopology } from '../components/ServiceTopology'
 
 export function ServicesPage() {
   const { projects } = useProjects()
@@ -127,7 +126,7 @@ export function ServicesPage() {
                 Preview data
               </span>
               <span className="text-xs sm:text-sm" style={{ color: '#fef08a' }}>
-                Showing sample service metrics &amp; topology for design preview.
+                Showing sample service metrics for design preview.
               </span>
             </div>
             <button
@@ -143,10 +142,10 @@ export function ServicesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-              Services &amp; Topology
+              Services
             </h2>
             <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-              Real-time service health, telemetry trends, and interactive dependency topology
+              Real-time service health and telemetry trends
             </p>
           </div>
           {!previewMode && services.length === 0 && (
@@ -181,13 +180,13 @@ export function ServicesPage() {
               No live service metrics recorded yet
             </p>
             <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-              Start sending metrics from <code className="font-mono">demo-app</code> to view live service cards, chart trends, and 3D topology.
+              Start sending metrics from <code className="font-mono">demo-app</code> to view live service cards, and chart trends.
             </p>
           </div>
         )}
 
-        {/* Metrics & Topology Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        {/* Metrics */}
+        <div className="grid grid-cols-1 gap-5">
           <div className="card-static" style={{ padding: '22px 24px' }}>
             <h3 className="text-[15px] font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
               Metrics Overview
@@ -199,23 +198,6 @@ export function ServicesPage() {
                 Waiting for metric readings...
               </div>
             )}
-          </div>
-
-          <div className="card-static" style={{ padding: 0, height: '380px', overflow: 'hidden' }}>
-            <div
-              className="px-6 py-4 flex items-center justify-between"
-              style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}
-            >
-              <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                3D Service Topology
-              </h3>
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Click node to inspect incidents
-              </span>
-            </div>
-            <div style={{ height: '322px' }}>
-              <ServiceTopology services={services} />
-            </div>
           </div>
         </div>
       </div>
