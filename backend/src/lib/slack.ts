@@ -107,7 +107,7 @@ export async function sendSlackAlert(
             style: "primary",
           },
         ],
-        footer: "Engineering Intelligence Platform",
+        footer: "RADIX · Root cause, not just alerts",
         ts: Math.floor(Date.now() / 1000), // Unix timestamp for "X minutes ago"
       },
     ],

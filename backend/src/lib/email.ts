@@ -47,7 +47,7 @@ function wrapEmail(content: string): string {
   <div style="max-width:600px;margin:40px auto;padding:0 20px;">
     <div style="background:#111827;border-radius:8px 8px 0 0;padding:20px 32px;">
       <p style="margin:0;color:#9ca3af;font-size:12px;letter-spacing:.1em;text-transform:uppercase;">
-        Engineering Intelligence Platform
+        RADIX · Root cause, not just alerts
       </p>
     </div>
     <div style="background:#fff;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:32px;">
@@ -162,7 +162,7 @@ export async function sendTeamInvite(
     <h1 style="margin:0 0 8px;font-size:22px;color:#111827;">You've been invited</h1>
     <p style="margin:0 0 20px;color:#374151;font-size:15px;line-height:1.6;">
       <strong>${data.inviterName}</strong> has invited you to join
-      <strong>${data.projectName}</strong> on Engineering Intelligence Platform.
+      <strong>${data.projectName}</strong> on RADIX.
     </p>
     <p style="color:#6b7280;font-size:14px;line-height:1.6;margin-bottom:28px;">
       RADIX monitors your services and automatically surfaces root causes when

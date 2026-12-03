@@ -1,16 +1,16 @@
 import crypto from 'crypto'
 
 /**
- * Generate a new API key in format: eip_<projectId>_<32-random-hex>
+ * Generate a new API key in format: radix_<projectId>_<32-random-hex>
  *
  * CRITICAL: This is the RAW key - shown to user ONLY ONCE
  * Only the hash gets stored in the database
  *
- * Example: eip_550e8400e29b41d4a_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q
+ * Example: radix_550e8400e29b41d4a_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q
  */
 export function generateApiKey(projectId: string): string {
   const randomBytes = crypto.randomBytes(32).toString('hex')
-  return `eip_${projectId}_${randomBytes}`
+  return `radix_${projectId}_${randomBytes}`
 }
 
 /**
