@@ -33,12 +33,22 @@ export function useSocket(projectId?: string) {
 
     setSocket(globalSocket);
 
+    const joinRoom = () => {
+      if (projectId && globalSocket?.connected) {
+        globalSocket.emit("join:project", projectId);
+      }
+    };
+
     if (projectId) {
-      globalSocket.emit("join:project", projectId);
+      if (globalSocket.connected) {
+        globalSocket.emit("join:project", projectId);
+      }
+      globalSocket.on("connect", joinRoom);
     }
 
     return () => {
       if (projectId) {
+        globalSocket?.off("connect", joinRoom);
         globalSocket?.emit("leave:project", projectId);
       }
     };

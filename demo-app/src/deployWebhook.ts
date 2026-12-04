@@ -18,6 +18,16 @@ function loadSecretFromBackendEnv(): string | undefined {
   return undefined;
 }
 
+function getProjectIdFromApiKey(): string | undefined {
+  const apiKey = process.env.RADIX_API_KEY?.trim();
+  if (!apiKey) return undefined;
+  const parts = apiKey.split("_");
+  if (parts.length >= 3 && (parts[0] === "radix" || parts[0] === "eip")) {
+    return parts[1];
+  }
+  return undefined;
+}
+
 export interface TriggerDeployOptions {
   apiUrl?: string;
   secret?: string;
@@ -41,7 +51,8 @@ export async function triggerSignedDeploy(opts: TriggerDeployOptions = {}) {
   }
 
   const repoName = opts.repoName || process.env.RADIX_REPO_NAME || "gkverse/RADIX";
-  const projectId = opts.projectId || process.env.RADIX_PROJECT_ID;
+  const projectId =
+    opts.projectId || process.env.RADIX_PROJECT_ID || getProjectIdFromApiKey();
   const author = opts.author || process.env.DEPLOY_AUTHOR || "Garv";
   const filesChanged = opts.filesChanged || ["src/PaymentService.ts", "src/db/queries.ts"];
   const commitSha = crypto.randomBytes(20).toString("hex");

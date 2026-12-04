@@ -31,5 +31,14 @@ export function useProjects() {
     refetch()
   }, [refetch])
 
+  // Retry periodically if backend was unreachable on initial load
+  useEffect(() => {
+    if (!error) return
+    const timer = setInterval(() => {
+      refetch()
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [error, refetch])
+
   return { projects, loading, error, refetch }
 }

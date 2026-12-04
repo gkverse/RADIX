@@ -18,15 +18,27 @@ export function ServicesPage() {
 
   useEffect(() => {
     if (!selectedProject?.id) return
-    metricsAPI
-      .latest(selectedProject.id)
-      .then((res) => {
-        const recent = res.data?.recent || []
-        if (Array.isArray(recent) && recent.length > 0) {
-          setLiveMetrics(recent)
-        }
-      })
-      .catch(() => {})
+    let cancelled = false
+
+    const fetchMetrics = () => {
+      metricsAPI
+        .latest(selectedProject.id)
+        .then((res) => {
+          if (cancelled) return
+          const recent = res.data?.recent || []
+          if (Array.isArray(recent)) {
+            setLiveMetrics(recent)
+          }
+        })
+        .catch(() => {})
+    }
+
+    fetchMetrics()
+    const interval = setInterval(fetchMetrics, 10000)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [selectedProject?.id])
 
   useRealtimeUpdates(selectedProject?.id, {
@@ -134,7 +146,9 @@ export function ServicesPage() {
               onClick={() => setPreviewMode(false)}
               className="btn btn-secondary btn-sm"
             >
-              Return to live data
+              {liveMetrics.length > 0
+                ? `Return to live data (${liveMetrics.length} live)`
+                : 'Return to live data'}
             </button>
           </div>
         )}

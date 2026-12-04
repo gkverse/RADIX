@@ -39,6 +39,71 @@ app.use((req, res, next) => {
   next();
 });
 
+// ── Root Landing Page ─────────────────────────────────────────────────────────
+
+app.get("/", (_req: Request, res: Response) => {
+  res.type("html").send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RADIX Demo Shop (${SERVICE_NAME})</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b0e14; color: #f1f5f9; margin: 0; padding: 32px; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .card { background: #141923; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px 24px; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .muted { color: #94a3b8; font-size: 14px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: ${failureMode === "none" ? "rgba(34,197,94,0.16)" : "rgba(242,109,109,0.16)"}; color: ${failureMode === "none" ? "#4ade80" : "#f88383"}; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    button, a.btn { cursor: pointer; border: 1px solid rgba(255,255,255,0.12); background: #1e2533; color: #f8fafc; padding: 8px 14px; border-radius: 10px; font-size: 13px; text-decoration: none; }
+    button.danger { background: rgba(242,109,109,0.18); border-color: rgba(242,109,109,0.4); color: #fca5a5; }
+    button.ok { background: rgba(34,197,94,0.18); border-color: rgba(34,197,94,0.4); color: #86efac; }
+    button.accent { background: #ff7a1a; border-color: #ff7a1a; color: #0b0e14; font-weight: 600; }
+    pre { background: #0e121a; padding: 12px; border-radius: 10px; font-size: 12px; overflow-x: auto; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>RADIX Demo App — ${SERVICE_NAME}</h1>
+      <p class="muted">Running on port ${PORT} · Failure mode: <span class="badge" id="mode">${failureMode}</span></p>
+      <div class="actions">
+        <button class="accent" onclick="hit('/admin/deploy', 'POST')">Trigger Deploy</button>
+        <button class="danger" onclick="hit('/admin/break?mode=db', 'POST')">Break (DB)</button>
+        <button class="danger" onclick="hit('/admin/break?mode=external', 'POST')">Break (External)</button>
+        <button class="danger" onclick="hit('/admin/break?mode=cpu', 'POST')">Break (CPU)</button>
+        <button class="ok" onclick="hit('/admin/fix', 'POST')">Fix Service</button>
+        <button onclick="hit('/checkout', 'POST')">Test Checkout</button>
+        <a class="btn" href="/products">GET /products</a>
+        <a class="btn" href="/health">GET /health</a>
+      </div>
+    </div>
+    <div class="card">
+      <div class="muted">Last response</div>
+      <pre id="out">Click an action above to interact with the demo service.</pre>
+    </div>
+  </div>
+  <script>
+    async function hit(path, method) {
+      const out = document.getElementById('out');
+      out.textContent = 'Requesting ' + method + ' ' + path + '...';
+      try {
+        const res = await fetch(path, { method });
+        const json = await res.json();
+        out.textContent = JSON.stringify(json, null, 2);
+        if (json.failureMode !== undefined) {
+          document.getElementById('mode').textContent = json.failureMode;
+        }
+      } catch (e) {
+        out.textContent = 'Error: ' + e.message;
+      }
+    }
+  </script>
+</body>
+</html>`);
+});
+
 // ── Shop Routes ───────────────────────────────────────────────────────────────
 
 app.get("/products", (_req: Request, res: Response) => {

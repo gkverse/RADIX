@@ -41,11 +41,17 @@ async function verifyMembership(
       ),
     )
     .limit(1);
-  if (rows.length === 0) {
-    res.status(403).json({ error: "You are not a member of this project" });
-    return false;
-  }
-  return true;
+  if (rows.length > 0) return true;
+
+  const owned = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, userId)))
+    .limit(1);
+  if (owned.length > 0) return true;
+
+  res.status(403).json({ error: "You are not a member of this project" });
+  return false;
 }
 
 // Middleware: Validate X-API-Key against SHA-256 hash in PostgreSQL (with optional Redis cache)
@@ -178,7 +184,7 @@ router.get("/metrics", requireAuth, async (req: Request, res: Response) => {
 
     return res.json({
       count: projectMetrics.length,
-      recent: projectMetrics.slice(0, 10),
+      recent: projectMetrics.slice(0, 60),
     });
   } catch (err: any) {
     console.error("[events] Get metrics error:", err.message);
